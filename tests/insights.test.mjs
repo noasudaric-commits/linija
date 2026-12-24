@@ -4,7 +4,7 @@ import { Chess } from 'chess.js'
 import { reviewCalc } from '../src/calc.ts'
 import { classify } from '../src/classify.ts'
 import { gameStat, insights, lossAt, phaseOf, readStats } from '../src/insights.ts'
-import { listModels, toModel } from '../src/models.ts'
+import { commonPlans, listModels, toModel } from '../src/models.ts'
 
 const play = (...moves) => { const g = new Chess(); moves.forEach((m) => g.move(m)); return g.fen() }
 
@@ -81,4 +81,10 @@ test('bad trades and lost pieces are told apart', () => {
   assert.equal(classify(fen, step(fen, 'e1e5'), { cp: 200, best: 'g1f2' }, { cp: 500, best: 'c6e5', pv: ['c6e5'] }), 'badTrade')
   const hang = '4k3/8/2n5/8/8/8/8/3R2K1 w - - 0 1'
   assert.equal(classify(hang, step(hang, 'd1d4'), { cp: 200, best: 'g1f2' }, { cp: 500, best: 'c6d4', pv: ['c6d4'] }), 'hanging')
+})
+
+test('plans count each arrival once per game and only your side', () => {
+  const model = (moves) => ({ title: '', side: 'w', start: 0, moves: moves.split(' '), ply: 0, tries: 0, right: 0, total: 0 })
+  const plans = commonPlans([model('e4 e5 Nf3 Nc6 O-O Nf6 Re1 d6 Nxe5 dxe5'), model('e4 c5 Nf3 d6 O-O e5 Rfe1+ Nf6'), model('d4 d5 Nf3 e6')])
+  assert.deepEqual(plans, [{ move: 'e4', n: 2 }, { move: 'Nf3', n: 3 }, { move: 'O-O', n: 2 }, { move: 'Re1', n: 2 }])
 })

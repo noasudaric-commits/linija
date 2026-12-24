@@ -179,6 +179,7 @@ summary::-webkit-details-marker { display: none; }
 .home .dock { margin-top: auto; }
 .row, .habit { width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); }
 .row, .habit > button:first-child { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 var(--pad); border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; }
+.row { padding-block: 6px; }
 .row .san, .habit .san { flex: 1; }
 .habit > button:first-child { width: 100%; }
 .habit[data-chosen] { background: var(--chosen); }
@@ -245,6 +246,9 @@ dialog button { margin: 14px 6px 0 0; }
 @media (max-width: 699px) {
   body { padding-bottom: calc(57px + env(safe-area-inset-bottom, 0px)); }
   .chess-page { min-height: 100dvh; background: var(--sheet); }
+  /* Safari na iPhoneu povećava stranicu kad je slovo u polju manje od 16 px. */
+  input, select, textarea { font-size: 16px; }
+  .library > select { font-size: 16px; }
   .panel :is(button, select, .file-button, summary, input:not([type='checkbox'])), .settings select { min-height: 44px; }
   .panel summary { line-height: 44px; }
   .filter label { min-height: 44px; }

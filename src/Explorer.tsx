@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { login, loginProblem, logout, readAccount, readToken, tokenKey } from './account'
 import Builder from './Builder'
@@ -6,7 +6,7 @@ import { allRatings, allSpeeds, fetchStats, filterText, games, readFilter, stats
 import Grow from './Grow.tsx'
 import Coverage from './Coverage.tsx'
 import { saveFile } from './download'
-import { analyseCoverage } from './coverage.ts'
+import { analyseCoverage, goalKey, readGoal, under } from './coverage.ts'
 import type { Variations } from './variations'
 
 type Cache = Record<string, Stats>
@@ -29,6 +29,10 @@ export default function Explorer({ active, history, variations, side, covered, a
   const fen = at(history)
   const source: Filter | null = token ? filter : null
   const statsFor = (path: string[]) => cache[statsKey(source, at(path))]
+  const [goal, setGoal] = useState(() => readGoal(localStorage))
+  // Izračun ne ovisi o trenutnoj poziciji, pa listanje poteza ne čeka na njega.
+  const report = useMemo(() => analyseCoverage(variations, side, (path) => cache[statsKey(token ? filter : null, at(path))], goal), [variations, side, cache, token, filter, goal])
+  const finished = covered.filter((san) => { const { gaps, missing } = under([...history, san], report.gaps, report.missing); return !gaps && !missing })
   const masters = cache[statsKey(null, fen)]
   const stats = cache[statsKey(source, fen)]
   // Majstori i tvoj rejting dolaze sami, jedan za drugim; nakon greške čeka da korisnik nešto promijeni.
@@ -67,7 +71,7 @@ export default function Explorer({ active, history, variations, side, covered, a
     try {
       const lookup = (path: string[]) => latest.current[statsKey(source, at(path))]
       for (let count = 1; !stop.current; count++) {
-        const { missing } = analyseCoverage(variations, side, lookup, 100)
+        const { missing } = analyseCoverage(variations, side, lookup, goal)
         if (!missing.length) break
         setStatus(`Preuzimam ${count}. poziciju, poznato je još ${missing.length - 1}.`)
         const f = at(missing[0])
@@ -96,10 +100,11 @@ export default function Explorer({ active, history, variations, side, covered, a
       ) : local && <p className="filter">Baza majstora. <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess za svoj rejting</button></p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Pokušaj ponovno</button>{token && <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess</button>}</p>
         : stats && !games(stats) && <p className="filter">Za ovu poziciju nema partija.</p>}
-      <Builder fen={fen} side={side} covered={covered} answered={answered} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+      <Builder fen={fen} side={side} covered={covered} answered={answered} finished={finished} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
-    <Coverage variations={variations} side={side} statsFor={statsFor} onOpen={onOpen} />
+    <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
+      onGoal={(next) => { setGoal(next); try { localStorage.setItem(goalKey, String(next)) } catch { /* vrijedi do osvježavanja */ } }} />
     <details open>
       <summary>Statistika za cijeli repertoar</summary>
       <p>{token ? filterText(filter) : 'Baza majstora'}</p>

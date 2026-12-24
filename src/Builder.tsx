@@ -33,14 +33,14 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 }
 
 type Props = {
-  fen: string; side: 'w' | 'b'; covered: string[]; answered: string[]; names: Record<string, string>
+  fen: string; side: 'w' | 'b'; covered: string[]; answered: string[]; finished: string[]; names: Record<string, string>
   stats?: Stats; masters?: Stats; peers: boolean; active: boolean; onPlay: (san: string) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ fen, side, covered, answered, names, stats, masters, peers, active, onPlay }: Props) {
+export default function Builder({ fen, side, covered, answered, finished, names, stats, masters, peers, active, onPlay }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -85,7 +85,7 @@ export default function Builder({ fen, side, covered, answered, names, stats, ma
             {peers && <span>{share(r.share)}</span>}
             <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : Math.abs(cp) >= 10000 ? 'mat' : Math.abs(cp) < 5 ? '0,0' : `${cp > 0 ? '+' : '−'}${Math.abs(cp / 100).toFixed(1).replace('.', ',')}`}</span>
             {mine ? (r.result ? <span className={few ? 'few' : undefined}><Bar r={r.result} /></span> : <span>–</span>)
-              : <span>{answered.includes(r.san) ? 'Pokriveno' : hole ? <mark>Rupa</mark> : '–'}</span>}
+              : <span>{answered.includes(r.san) ? finished.includes(r.san) ? '✓ Gotovo' : 'Pokriveno' : hole ? <mark>Rupa</mark> : '–'}</span>}
           </button>
         )
       })}

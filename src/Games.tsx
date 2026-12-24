@@ -58,7 +58,8 @@ const opened = { user: '', pgn: '', auto: false, mistakes: {} as Record<string, 
 async function findMistakes(report: GameReport, progress: (text: string) => void, stopped: () => boolean, user: string): Promise<{ found: Puzzle[]; stat: GameStat } | null> {
   const game = new Chess()
   const fens = [game.fen()]
-  for (const san of report.moves) { game.move(san); fens.push(game.fen()) }
+  const played: { fen: string; move: string }[] = []
+  for (const san of report.moves) { const m = game.move(san); played.push({ fen: m.before, move: m.from + m.to + (m.promotion ?? '') }); fens.push(game.fen()) }
   const evals: Eval[] = []
   for (const [i, fen] of fens.entries()) {
     if (stopped()) return null
@@ -68,10 +69,10 @@ async function findMistakes(report: GameReport, progress: (text: string) => void
       ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
       : await analyse(fen, 11).then(({ cp, best, lines }) => ({ cp, best, pv: lines[0]?.pv })))
   }
-  const found = report.moves.flatMap((played, i): Puzzle[] => {
+  const found = report.moves.flatMap((san, i): Puzzle[] => {
     const mine = (i % 2 === 0) === (report.color === 'w')
     const loss = lossAt(evals, i)
-    return mine && loss >= 150 ? [{ fen: fens[i], best: evals[i].best, played, loss, ply: i, game: report.id }] : []
+    return mine && loss >= 150 ? [{ fen: fens[i], best: evals[i].best, played: san, trail: played.slice(Math.max(0, i - 4), i), last: played[i - 1]?.move, loss, ply: i, game: report.id }] : []
   })
   return { found, stat: gameStat(report, user, fens, evals) }
 }

@@ -7,11 +7,12 @@ import {
   type RepertoireSide, type RepertoireWorkspace,
 } from './repertoireStorage'
 import Games from './Games.tsx'
-import { parseExtras, puzzlesKey, readExtras, streakKey, type Puzzle } from './backup'
+import { isPuzzle, parseExtras, puzzlesKey, readExtras, streakKey, type Puzzle } from './backup'
 import { analyse, stopLive, type Evaluation } from './engine'
 import { startDrag, wasDropped } from './drag'
 import { addLines, pickReply, starterLines } from './train'
 import { statsKey } from './insights.ts'
+import { readRetries, retryKey, schedule } from './personal'
 import { lessonKey } from './lesson'
 import PuzzlePanel from './PuzzlePanel'
 import { nextScore, readScore, scoreKey } from './puzzles'
@@ -98,6 +99,8 @@ export default function App() {
   const [still, setStill] = useState(() => Number(localStorage.getItem('linija:still')) || 0)
   const [preview, setPreview] = useState<GameReport | null>(null)
   const [wanted, setWanted] = useState('')
+  const [checking, setChecking] = useState(false)
+  const latestPuzzle = useRef<Puzzle | null>(null)
   const [calc, setCalc] = useState<Calc | null>(null)
   if (calc && tab !== 'puzzle') setCalc(null)
   const [model, setModel] = useState<Model | null>(null)
@@ -399,7 +402,7 @@ export default function App() {
       const text = await file.text()
       const next = parseWorkspace(text)
       const progress = parseCards(text)
-      const { puzzles, streak, score: saved, lesson: savedLesson, analysis } = parseExtras(text)
+      const { puzzles, streak, score: saved, lesson: savedLesson, analysis, retry } = parseExtras(text)
       const { w, b } = next.repertoires
       const more = next.others?.length ?? 0
       // Kopija bez popisa drugih repertoara ne smije obrisati postojeće.
@@ -416,6 +419,7 @@ export default function App() {
         if (progress) localStorage.setItem(cardsKey, JSON.stringify(progress))
         if (puzzles) localStorage.setItem(puzzlesKey, JSON.stringify(puzzles))
         if (saved) { setScore(saved); localStorage.setItem(scoreKey, JSON.stringify(saved)) }
+        if (retry) localStorage.setItem(retryKey, JSON.stringify(retry))
         if (analysis) localStorage.setItem(statsKey, JSON.stringify(analysis))
         if (savedLesson) localStorage.setItem(lessonKey, JSON.stringify(savedLesson))
         if (streak) localStorage.setItem(streakKey, JSON.stringify(streak))
@@ -442,11 +446,14 @@ export default function App() {
   /** Broji se samo prvi pokušaj; ponavljanje istog puzzla ne mijenja ocjenu. */
   function scorePuzzle(solved: boolean) {
     if (!puzzle || puzzleFailed) return
+    if (puzzleStart) try { localStorage.setItem(retryKey, JSON.stringify(schedule(readRetries(localStorage, isPuzzle), puzzleStart, solved, Date.now()))) } catch { /* zadatak se neće vratiti */ }
     const next = nextScore(score, solved, puzzle.rating)
     setScore(next)
     if (!solved) setPuzzleFailed(true)
     try { localStorage.setItem(scoreKey, JSON.stringify(next)) } catch { /* ocjena vrijedi do osvježavanja */ }
   }
+
+  useEffect(() => { latestPuzzle.current = puzzle }, [puzzle])
 
   // U uzornoj partiji protivnikov potez dolazi sam.
   useEffect(() => {
@@ -476,7 +483,7 @@ export default function App() {
     }
     if (calc && calc.step !== 'pick' && calc.step !== 'line') return
     if (tab === 'model' && (!model || game.turn() !== model.side)) return
-    if (opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
+    if (checking || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
     if (square === selected) {
       setSelected(null)
       return
@@ -518,8 +525,18 @@ export default function App() {
       if (puzzle) {
         // Kao na Lichessu, svaki mat vrijedi kao rješenje.
         const mate = Boolean(puzzle.rating) && new Chess(move.after).isCheckmate()
-        const right = mate || move.from + move.to + (move.promotion ?? '') === puzzle.best
+        let right = mate || move.from + move.to + (move.promotion ?? '') === puzzle.best
         setSelected(null)
+        if (!right && !puzzle.rating) {
+          // U vlastitim pozicijama često postoji više dobrih poteza, pa Stockfish provjerava i ostale.
+          setChecking(true)
+          setNote('Stockfish provjerava potez…')
+          const over = new Chess(move.after).isGameOver()
+          const close = over ? false : await Promise.all([analyse(puzzle.fen, 13), analyse(move.after, 13)]).then(([a, b]) => a.cp + b.cp <= 40, () => false)
+          setChecking(false)
+          if (latestPuzzle.current !== puzzle) return
+          right = close
+        }
         if (!right) {
           wrong()
           scorePuzzle(false)

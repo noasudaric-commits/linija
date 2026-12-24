@@ -1,6 +1,10 @@
 import { games, type Stats } from './explorer.ts'
 import type { Variations } from './variations.ts'
 
+export const goals = [25, 50, 100, 200]
+export const goalKey = 'linija:goal'
+export const readGoal = (storage: Pick<Storage, 'getItem'>) => { const saved = Number(storage.getItem(goalKey)); return goals.includes(saved) ? saved : 100 }
+
 export type Gap = { path: string[]; reply: string; reach: number }
 
 /** Potpunost: udio partija u kojima imaš odgovor dok je pozicija češća od 1 u `goal` partija. */
@@ -31,4 +35,18 @@ export function analyseCoverage(root: Variations, side: 'w' | 'b', statsFor: (pa
   }
   const done = Object.keys(root).length ? walk(root, [], 1) : 0
   return { done, unknown: missing.length, missing, gaps: gaps.sort((a, b) => b.reach - a.reach) }
+}
+
+export type Branch = { path: string[]; gaps: number; missing: number }
+
+/** Grane po prvom protivnikovu potezu. Grana je gotova kad u njoj nema ni rupa ni nepoznatih pozicija. */
+export function branches(root: Variations, side: 'w' | 'b', { gaps, missing }: { gaps: Gap[]; missing: string[][] }): Branch[] {
+  const paths = side === 'b' ? Object.keys(root).map((san) => [san]) : Object.entries(root).flatMap(([first, replies]) => Object.keys(replies).map((san) => [first, san]))
+  return paths.map((path) => ({ path, ...under(path, gaps, missing) }))
+}
+
+/** Rupe i nepoznate pozicije ispod zadanog puta. */
+export function under(path: string[], gaps: Gap[], missing: string[][]) {
+  const inside = (other: string[]) => path.every((san, i) => other[i] === san)
+  return { gaps: gaps.filter((g) => inside([...g.path, g.reply])).length, missing: missing.filter(inside).length }
 }

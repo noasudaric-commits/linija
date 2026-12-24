@@ -7,7 +7,7 @@ import { epd } from './explorer'
 import { backupDue, streakKey } from './backup'
 import { progress, quota, type Cards, type Daily } from './schedule'
 import { croatian, plural } from './croatian'
-import { analyseCoverage } from './coverage.ts'
+import { analyseCoverage, readGoal } from './coverage.ts'
 import { readToken } from './account'
 import { readFilter, statsKey, type Stats } from './explorer.ts'
 import { countMoves } from './variations'
@@ -37,7 +37,7 @@ function readCoverage(books: Record<Side, Parked[]>) {
   const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
   return (['w', 'b'] as const).flatMap((side) => books[side].flatMap(({ repertoire }, book) => {
     let seen = 0
-    const { done, unknown, gaps } = analyseCoverage(repertoire.variations, side, (path) => { const s = cache[statsKey(filter, at(path))]; if (s) seen++; return s }, 100)
+    const { done, unknown, gaps } = analyseCoverage(repertoire.variations, side, (path) => { const s = cache[statsKey(filter, at(path))]; if (s) seen++; return s }, readGoal(localStorage))
     return seen ? [{ side, book, done, unknown, gap: gaps[0] }] : []
   }))
 }

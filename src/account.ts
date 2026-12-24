@@ -1,3 +1,5 @@
+import { ask } from './dialog.ts'
+
 // Prijava na Lichess (OAuth PKCE): bez lozinke u aplikaciji, bez poslužitelja i bez posebnih ovlasti.
 export const tokenKey = 'linija:token'
 export const accountKey = 'linija:account'
@@ -17,6 +19,11 @@ const random = () => base64url(crypto.getRandomValues(new Uint8Array(48)))
 export const challenge = async (verifier: string) => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
 
 export async function login() {
+  // Preglednik na običnoj http adresi (osim localhosta) ne daje kriptografiju potrebnu za prijavu.
+  if (!globalThis.crypto?.subtle) {
+    await ask('Prijava preko Lichessa radi samo na sigurnoj adresi (https) ili na računalu preko localhosta. Partije možeš dohvatiti i bez prijave, upisom korisničkog imena.', ['U redu'])
+    return
+  }
   const pending = { verifier: random(), state: random() }
   sessionStorage.setItem(pendingKey, JSON.stringify(pending))
   location.href = `https://lichess.org/oauth?${new URLSearchParams({

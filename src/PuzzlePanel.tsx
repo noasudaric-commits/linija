@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { readExtras, type Puzzle } from './backup'
+import { isPuzzle, readExtras, type Puzzle } from './backup'
+import { readStats } from './insights.ts'
+import { nextPersonal, personalSources, readRetries, seenKey } from './personal'
 import { buildLesson, lessonKey, readLesson, type Lesson } from './lesson'
 import { croatian } from './croatian'
 import { openingLines } from './lines.ts'
@@ -16,14 +18,20 @@ type Props = {
   onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
 }
 
+function readSeen(): string[] {
+  try { const saved = JSON.parse(localStorage.getItem(seenKey) ?? '[]'); return Array.isArray(saved) ? saved : [] } catch { return [] }
+}
+
 export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, failed, roots, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
   const [own] = useState(() => readExtras(localStorage).puzzles ?? [])
-  const [source, setSource] = useState(() => (wanted ? wanted : puzzle && !puzzle.rating ? 'own' : 'mix'))
+  const [source, setSource] = useState(() => (wanted ? wanted : puzzle && !puzzle.rating ? 'own' : 'me'))
+  const [stats] = useState(() => readStats(localStorage))
   const [lesson, setLesson] = useState(() => readLesson(localStorage, new Date()))
   const [status, setStatus] = useState('')
   const openings = useMemo(() => [...new Set(roots.flatMap((root) => openingLines(root).map((o) => o.name)))].filter((n) => n !== 'Ostalo'), [roots])
   const local = !window.claude
   const started = useRef(false)
+  const turn = useRef(0)
 
   function keep(next: Lesson) {
     setLesson(next)
@@ -44,6 +52,22 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
         const found = today.puzzles[today.done]
         if (found) onPuzzle(found)
       } catch (error) { setStatus(error instanceof Error ? error.message : 'Lekcija nije složena.') }
+      return
+    }
+    if (from === 'me') {
+      try {
+        setStatus('Biram zadatak za tebe…')
+        const seen: string[] = readSeen()
+        const found = await nextPersonal(personalSources(own, stats, openings), readRetries(localStorage, isPuzzle), seen, turn.current++, async (angle) => {
+          if (!local) return undefined
+          if (!queue[angle]?.length) queue[angle] = await downloadPuzzles(angle, score.rating)
+          return queue[angle].shift()
+        }, Date.now())
+        setStatus(found ? '' : 'Za osobni niz dodaj otvaranja u repertoar ili analiziraj svoje partije.')
+        if (!found) return
+        try { localStorage.setItem(seenKey, JSON.stringify([found.fen, ...seen.filter((f) => f !== found.fen)].slice(0, 300))) } catch { /* redoslijed vrijedi do osvježavanja */ }
+        onPuzzle(found)
+      } catch (error) { setStatus(error instanceof Error ? error.message : 'Zadatak nije dohvaćen.') }
       return
     }
     if (from === 'own') {
@@ -67,7 +91,7 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
   useEffect(() => {
     if (started.current || puzzle) return
     started.current = true
-    if (local || wanted === 'lesson' || wanted === 'own') void Promise.resolve().then(() => next(wanted || 'mix'))
+    if (local || wanted === 'lesson' || !wanted || wanted === 'own') void Promise.resolve().then(() => next(wanted || 'me'))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const over = puzzle && !puzzle.best && !puzzle.line?.length
@@ -86,10 +110,13 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
         {puzzle && (failed || over) && <button type="button" onClick={onRetry}>Ponovi</button>}
       </div>
       <p role="status">{status}</p>
+      {puzzle && (puzzle.why || !puzzle.rating) && <p className="why"><b>Zašto ovaj zadatak.</b> {puzzle.why ?? `Iz tvoje partije${over ? `: odigrao si ${puzzle.played}` : ''}.`}</p>}
+      {source === 'me' && !stats.length && <div className="notice"><p>Niz sada bira zadatke iz tvojih otvaranja. Analiziraj partije pa će ubaciti i tvoje pogreške i slabe teme.</p><button type="button" onClick={onGames}>Analiziraj partije</button></div>}
       {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Današnja lekcija je gotova' : 'Dnevna lekcija'}</b><span>{lesson.done} od {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
       <label className="field">Što vježbaš
         <select value={source} onChange={(e) => { setSource(e.target.value); void next(e.target.value) }}>
-          {wanted && !['lesson', 'own', ...openings.map(openingAngle), ...themes.map(([id]) => id)].includes(wanted) && <option value={wanted}>{angleName(wanted)}</option>}
+          {wanted && !['me', 'lesson', 'own', ...openings.map(openingAngle), ...themes.map(([id]) => id)].includes(wanted) && <option value={wanted}>{angleName(wanted)}</option>}
+          <option value="me">Za tebe</option>
           <option value="lesson">Dnevna lekcija</option>
           <option value="own">Moje pogreške ({own.length})</option>
           {local && openings.length > 0 && <optgroup label="Tvoja otvaranja">{openings.map((n) => <option key={n} value={openingAngle(n)}>{croatian(n)}</option>)}</optgroup>}
@@ -101,7 +128,7 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
           <option value={0}>Isključeno</option><option value={2}>2 poteza unaprijed</option><option value={4}>4 poteza unaprijed</option>
         </select>
       </label>
-      {still > 0 && puzzle?.best && <p>{puzzle.trail ? 'Ploča miruje. Zamisli poteze sa strelica redom, pa klikni polazno i odredišno polje svojeg poteza.' : 'Za vlastite pogreške ploča se prikazuje normalno.'}</p>}
+      {still > 0 && puzzle?.best && <p>{puzzle.trail ? 'Ploča miruje. Zamisli poteze sa strelica redom, pa klikni polazno i odredišno polje svojeg poteza.' : 'Za ovaj zadatak nema prethodnih poteza, pa se ploča prikazuje normalno.'}</p>}
       {source === 'own' && !own.length && <div className="notice"><p>Ovdje dolaze pogreške iz tvojih partija.</p><button type="button" onClick={onGames}>Analiziraj partije</button></div>}
       <dl className="facts">
         <div><dt>Tvoja ocjena</dt><dd>{score.rating}</dd></div>

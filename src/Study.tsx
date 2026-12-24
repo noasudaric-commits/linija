@@ -46,7 +46,8 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
       <Explorer active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} answered={Object.keys(node).filter((san) => Object.keys(node[san]).length)} names={custom}
         onPlay={(san) => onChange({ ...repertoire, history: [...history, san], variations: addMove(repertoire.variations, history, san) })} />
       <div data-pane="lines">
-      <Models fen={at(history)} side={side} onModel={onModel} />
+      <Models fen={at(history)} side={side} onModel={onModel}
+        onNote={(text) => onChange({ ...repertoire, notes: { ...notes, [key]: [notes[key], text].filter(Boolean).join('\n') } })} />
       <Lines variations={repertoire.variations} onOpen={(path) => onChange({ ...repertoire, history: path })} />
       </div>
       <textarea data-pane="moves" aria-label="Komentar" placeholder="Komentar uz ovu poziciju (ideja, plan, zamka)" rows={3}
