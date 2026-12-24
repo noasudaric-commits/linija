@@ -13,6 +13,7 @@ import { startDrag, wasDropped } from './drag'
 import { addLines, pickReply, starterLines } from './train'
 import { statsKey } from './insights.ts'
 import { readMe } from './me.ts'
+import { lastKey } from './last.ts'
 import { isReviewing, reviewMine, stopReview } from './review'
 import { readRetries, retryKey, schedule } from './personal'
 import { lessonKey } from './lesson'
@@ -105,6 +106,7 @@ export default function App() {
   const [still, setStill] = useState(() => Number(localStorage.getItem('linija:still')) || 0)
   const [preview, setPreview] = useState<GameReport | null>(null)
   const [wanted, setWanted] = useState('')
+  const [fixing, setFixing] = useState('')
   const [checking, setChecking] = useState(false)
   const latestPuzzle = useRef<Puzzle | null>(null)
   const [review, setReview] = useState<{ report: GameReport; ply: number } | null>(null)
@@ -599,6 +601,14 @@ export default function App() {
         fanfare()
         // Rješenje nakon pogreške ili pomoći ne broji se kao riješeno.
         scorePuzzle(true)
+        if (puzzleStart?.game && puzzleStart.fen === fixing) {
+          // Lekcija je odrađena, a pozicija se vraća sutra i zatim sve rjeđe.
+          setFixing('')
+          try {
+            localStorage.setItem(lastKey, puzzleStart.game)
+            localStorage.setItem(retryKey, JSON.stringify(schedule(readRetries(localStorage, isPuzzle), puzzleStart, false, Date.now())))
+          } catch { /* lekcija će se ponuditi ponovno */ }
+        }
         setNote(puzzle.played ? `Točno! U partiji si odigrao ${puzzle.played}.` : 'Točno! Zadatak je riješen.')
         return
       }
@@ -768,6 +778,8 @@ export default function App() {
         <Home key={fresh} books={books} onSelect={(color, book, path) => { setTab('rep'); setSub('moves'); setSelected(null); setNote(''); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
           repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setSub('tools') }}
           onGames={() => setTab('games')}
+          onPractice={(source) => { setPuzzle(null); setNote(''); setWanted(source); setTab('puzzle') }}
+          onFix={(p) => { setWanted('own'); setFixing(p.fen); openPuzzle(p) }}
           onLesson={() => { setPuzzle(null); setNote(''); setWanted('lesson'); setTab('puzzle') }}
           onStart={addStarter}
           onTrain={(color, path) => {

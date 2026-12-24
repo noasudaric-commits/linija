@@ -179,6 +179,10 @@ summary::-webkit-details-marker { display: none; }
 .home header p { margin-top: 4px; color: var(--muted); }
 .home section { margin-top: 22px; }
 .home h3 { padding-bottom: 8px; }
+.home .last { display: grid; justify-items: start; gap: 8px; margin-inline: calc(-1 * var(--pad)); padding: 14px var(--pad); background: var(--chosen); }
+.home .last h3 { padding: 0; }
+.home .last > button { background: var(--sheet); border-color: var(--go); }
+.home .last .quiet { padding-block: 4px; }
 .home .dock { margin-top: auto; }
 .row, .habit { width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); }
 .row, .habit > button:first-child { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 var(--pad); border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; }

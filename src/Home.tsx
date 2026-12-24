@@ -1,5 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Chess } from 'chess.js'
+import { lastKey, lastLesson, repeated } from './last.ts'
+import { readMe } from './me.ts'
+import { kindNames, readStats } from './insights.ts'
+import { loadPuzzles } from './review'
+import type { Puzzle } from './backup'
 import { lessonSize, readLesson } from './lesson.ts'
 import { moveText, openingLines } from './lines.ts'
 import { openings } from './openings'
@@ -17,7 +22,7 @@ import { continuations } from './variations'
 
 type Side = 'w' | 'b'
 type Props = {
-  repertoires: Record<Side, Repertoire>; cards: Cards; now: number; daily: Daily; limit: number; savedAt: number; onBackup: () => void
+  repertoires: Record<Side, Repertoire>; cards: Cards; now: number; daily: Daily; limit: number; savedAt: number; onBackup: () => void; onFix: (puzzle: Puzzle) => void; onPractice: (source: string) => void
   onTrain: (side: Side, path: string[]) => void
   onStart: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
   books: Record<Side, Parked[]>
@@ -50,7 +55,7 @@ function Ring({ part }: { part: number }) {
   )
 }
 
-export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, books, onTrain, onStart, onGames, onLesson, onSelect }: Props) {
+export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onGames, onLesson, onSelect }: Props) {
   const sides = (['w', 'b'] as const).map((side) => ({ side, ...progress(repertoires[side].variations, [], side, cards, now) }))
   const sum = (key: 'total' | 'learned' | 'due') => sides[0][key] + sides[1][key]
   const today = quota(sum('due'), daily, limit)
@@ -72,6 +77,9 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
     return { side, prefix, name: group.name, count: group.lines.length, ...stats }
   }))
 
+  const [last] = useState(() => lastLesson(readStats(localStorage), readMe(localStorage), loadPuzzles(), localStorage.getItem(lastKey)))
+  const [again] = useState(() => last && repeated(readStats(localStorage), readMe(localStorage), last.game))
+  const result = last && (last.game.score === null ? '' : last.game.score === 1 ? ', pobjeda' : last.game.score ? ', remi' : ', poraz')
   const row = (key: string, title: string, small: string, value: ReactNode, onClick: () => void, before?: ReactNode) => (
     <button type="button" className="row" key={key} onClick={onClick}>{before}<span className="san"><b>{title}</b><small>{small}</small></span><span>{value}</span></button>
   )
@@ -82,6 +90,15 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
         <h2>{!sum('total') ? 'Napravi svoj repertoar' : today ? waiting(today) : 'Za danas si gotov'}</h2>
         <p>{sum('total') ? `Dana zaredom: ${streak.days}. Odvježbanih linija: ${streak.lines}.` : 'Kreni s gotovim linijama ili ih složi sam, potez po potez.'}</p>
       </header>
+      {last && (
+        <section className="last">
+          <h3>Lekcija iz zadnje partije</h3>
+          <p><b>{last.game.title?.replace(/ (1-0|0-1|1\/2-1\/2|\*)$/, '') || croatian(last.game.opening) || 'Tvoja partija'}{result}.</b> {last.puzzle
+            ? `Najskuplji je bio potez ${last.puzzle.played} u ${Math.floor((last.puzzle.ply ?? 0) / 2) + 1}. potezu: oko ${((last.puzzle.loss ?? 0) / 100).toFixed(1).replace('.', ',')} pješaka.` : 'Bez veće pogreške. Bravo!'}</p>
+          <button type="button" onClick={() => { if (last.puzzle) onFix({ ...last.puzzle, why: 'Najskuplja pogreška iz tvoje zadnje partije.' }); else { localStorage.setItem(lastKey, last.game.id); onGames() } }}>{last.puzzle ? 'Ispravi' : 'Pogledaj partije'}</button>
+          {again && <p>Ponavlja se: {kindNames[again.kind][0].toLowerCase()}, u {again.n} od zadnjih {again.of} partija. <button type="button" className="quiet" onClick={() => onPractice(kindNames[again.kind][1])}>Vježbaj to</button></p>}
+        </section>
+      )}
       <section>
         <h3>Repertoari</h3>
         {(['w', 'b'] as const).flatMap((side) => books[side].map((book, i) => {

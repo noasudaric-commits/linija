@@ -6,7 +6,7 @@ import { openings } from './openings.ts'
 export type Phase = 'opening' | 'middlegame' | 'endgame'
 export type GameStat = {
   /** Inačica pravila; starije partije mogu se analizirati ponovno. */
-  v: number; id: string; user: string; day: string; color: 'w' | 'b'; opening: string; score: number | null
+  v: number; time?: string; title?: string; id: string; user: string; day: string; color: 'w' | 'b'; opening: string; score: number | null
   phases: Record<Phase, { n: number; loss: number }>; kinds: Partial<Record<Kind, number>>
 }
 export const version = 2
@@ -32,7 +32,7 @@ export function phaseOf(fen: string, ply: number): Phase {
 
 export function gameStat(report: GameReport, user: string, fens: string[], evals: Eval[]): GameStat {
   const stat: GameStat = {
-    v: version, id: report.id, user, day: report.day, color: report.color, score: report.score,
+    v: version, time: report.time, title: report.title, id: report.id, user, day: report.day, color: report.color, score: report.score,
     opening: fens.reduce((name, fen) => openings[epd(fen)] ?? name, '').split(':')[0],
     phases: { opening: { n: 0, loss: 0 }, middlegame: { n: 0, loss: 0 }, endgame: { n: 0, loss: 0 } }, kinds: {},
   }

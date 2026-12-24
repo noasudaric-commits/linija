@@ -5,7 +5,7 @@ import type { Parked } from './library.ts'
 import type { RepertoireSide } from './repertoireStorage.ts'
 
 export type GameReport = {
-  id: string; title: string; color: RepertoireSide; book: number; bookName: string; day: string; score: number | null; moves: string[]; path: string[]
+  id: string; title: string; color: RepertoireSide; book: number; bookName: string; day: string; time?: string; score: number | null; moves: string[]; path: string[]
   played?: string; expected: string[]; kind: 'you' | 'gap' | 'end'
 }
 
@@ -32,7 +32,7 @@ export function reviewGames(pgn: string, user: string, books: Record<RepertoireS
     const mine = (i % 2 === 0) === (color === 'w')
     const kind = !expected.length || i === moves.length ? 'end' : mine ? 'you' : 'gap'
     const won = { '1-0': 'w', '0-1': 'b' }[h.Result ?? '']
-    return [{ day: h.UTCDate || h.Date || '', score: won ? Number(won === color) : h.Result === '1/2-1/2' ? 0.5 : null, id: h.Link || h.Site?.startsWith('http') && h.Site || moves.join(' '), book, bookName: books[color][book].name, title: `${h.White} – ${h.Black} ${h.Result ?? ''}`, color, moves, path: moves.slice(0, i), played: moves[i], expected, kind }]
+    return [{ day: h.UTCDate || h.Date || '', time: h.UTCTime || '', score: won ? Number(won === color) : h.Result === '1/2-1/2' ? 0.5 : null, id: h.Link || h.Site?.startsWith('http') && h.Site || moves.join(' '), book, bookName: books[color][book].name, title: `${h.White} – ${h.Black} ${h.Result ?? ''}`, color, moves, path: moves.slice(0, i), played: moves[i], expected, kind }]
   })
 }
 
