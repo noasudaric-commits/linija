@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { transpositions } from './transpose'
 import Gaps from './Gaps.tsx'
 import Lines from './Lines.tsx'
+import Models from './Models.tsx'
+import type { Model } from './models.ts'
+import { Chess } from 'chess.js'
 import Explorer from './Explorer.tsx'
 import { saveFile } from './download'
 import { exportPgn, importPgn } from './pgn'
@@ -14,13 +17,16 @@ type Props = {
   repertoire: Repertoire
   onChange: (repertoire: Repertoire) => void
   onTrain: (path: string[]) => void
+  onModel: (model: Model) => void
 }
 
 function exists(repertoire: Repertoire, path: string[]) {
   return path.every((san, i) => Object.hasOwn(continuations(repertoire.variations, path.slice(0, i)), san))
 }
 
-export default function Study({ side, active, repertoire, onChange, onTrain }: Props) {
+const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
+
+export default function Study({ side, active, repertoire, onChange, onTrain, onModel }: Props) {
   const [name, setName] = useState('')
   const [status, setStatus] = useState('')
   const { history, notes = {}, chapters = [] } = repertoire
@@ -40,6 +46,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain }: P
       <Explorer active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} answered={Object.keys(node).filter((san) => Object.keys(node[san]).length)} names={custom}
         onPlay={(san) => onChange({ ...repertoire, history: [...history, san], variations: addMove(repertoire.variations, history, san) })} />
       <div data-pane="lines">
+      <Models fen={at(history)} side={side} onModel={onModel} />
       <Lines variations={repertoire.variations} onOpen={(path) => onChange({ ...repertoire, history: path })} />
       </div>
       <textarea data-pane="moves" aria-label="Komentar" placeholder="Komentar uz ovu poziciju (ideja, plan, zamka)" rows={3}

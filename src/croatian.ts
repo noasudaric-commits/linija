@@ -13,6 +13,8 @@ const families: Record<string, string> = {
   'Scandinavian Defense': 'Skandinavska obrana', 'Scotch Game': 'Škotska igra', 'Semi-Slav Defense': 'Poluslavenska obrana', 'Sicilian Defense': 'Sicilijanska obrana',
   'Slav Defense': 'Slavenska obrana', 'Three Knights Opening': 'Igra triju skakača', 'Vienna Game': 'Bečka igra', 'Zukertort Opening': 'Zukertortovo otvaranje',
 }
+export const knownFamilies = Object.keys(families)
+
 const parts: Record<string, string> = {
   'Accelerated Dragon': 'ubrzani zmaj', 'Advance Variation': 'varijanta napredovanja', 'Berlin Defense': 'berlinska obrana', 'Classical Variation': 'klasična varijanta', Closed: 'zatvorena varijanta',
   'Dragon Variation': 'zmajeva varijanta', 'Evans Gambit': 'Evansov gambit', 'Exchange Variation': 'varijanta izmjene', 'Leningrad Variation': 'lenjingradska varijanta', 'Main Line': 'glavna varijanta',

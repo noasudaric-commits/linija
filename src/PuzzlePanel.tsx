@@ -3,22 +3,22 @@ import { readExtras, type Puzzle } from './backup'
 import { buildLesson, lessonKey, readLesson, type Lesson } from './lesson'
 import { croatian } from './croatian'
 import { openingLines } from './lines.ts'
-import { downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
+import { angleName, downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
 import type { Variations } from './variations'
 
 // Preuzeti puzzle čekaju u redu, da Lichess ne dobiva zahtjev za svaki.
 const queue: Record<string, Puzzle[]> = {}
 
 type Props = {
-  lesson: boolean
+  wanted: string; onCalc: () => void
   puzzle: Puzzle | null; start: string; score: Score; failed: boolean; roots: Variations[]
   still: number; onStill: (plies: number) => void
   onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
 }
 
-export default function PuzzlePanel({ lesson: daily, puzzle, start, score, failed, roots, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
+export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, failed, roots, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
   const [own] = useState(() => readExtras(localStorage).puzzles ?? [])
-  const [source, setSource] = useState(() => (daily ? 'lesson' : puzzle && !puzzle.rating ? 'own' : 'mix'))
+  const [source, setSource] = useState(() => (wanted ? wanted : puzzle && !puzzle.rating ? 'own' : 'mix'))
   const [lesson, setLesson] = useState(() => readLesson(localStorage, new Date()))
   const [status, setStatus] = useState('')
   const openings = useMemo(() => [...new Set(roots.flatMap((root) => openingLines(root).map((o) => o.name)))].filter((n) => n !== 'Ostalo'), [roots])
@@ -67,7 +67,7 @@ export default function PuzzlePanel({ lesson: daily, puzzle, start, score, faile
   useEffect(() => {
     if (started.current || puzzle) return
     started.current = true
-    if (local || daily) void Promise.resolve().then(() => next(daily ? 'lesson' : 'mix'))
+    if (local || wanted === 'lesson' || wanted === 'own') void Promise.resolve().then(() => next(wanted || 'mix'))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const over = puzzle && !puzzle.best && !puzzle.line?.length
@@ -82,12 +82,14 @@ export default function PuzzlePanel({ lesson: daily, puzzle, start, score, faile
       <div className="move-toolbar">
         <button type="button" className={over ? 'primary' : undefined} onClick={() => next(source)} disabled={(source === 'own' && !own.length) || complete}>Sljedeći zadatak</button>
         <button type="button" disabled={!puzzle?.best} onClick={onSolution}>Pokaži rješenje</button>
+        {puzzle?.best && <button type="button" onClick={onCalc}>Potpuni izračun</button>}
         {puzzle && (failed || over) && <button type="button" onClick={onRetry}>Ponovi</button>}
       </div>
       <p role="status">{status}</p>
       {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Današnja lekcija je gotova' : 'Dnevna lekcija'}</b><span>{lesson.done} od {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
       <label className="field">Što vježbaš
         <select value={source} onChange={(e) => { setSource(e.target.value); void next(e.target.value) }}>
+          {wanted && !['lesson', 'own', ...openings.map(openingAngle), ...themes.map(([id]) => id)].includes(wanted) && <option value={wanted}>{angleName(wanted)}</option>}
           <option value="lesson">Dnevna lekcija</option>
           <option value="own">Moje pogreške ({own.length})</option>
           {local && openings.length > 0 && <optgroup label="Tvoja otvaranja">{openings.map((n) => <option key={n} value={openingAngle(n)}>{croatian(n)}</option>)}</optgroup>}

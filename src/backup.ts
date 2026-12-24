@@ -13,7 +13,7 @@ export const backupDue = (cards: number, savedAt: number, now: number) => cards 
 export type Puzzle = {
   fen: string; best: string; played: string
   /** Gubitak u centipješacima i broj poteza, za puzzle iz tvojih partija. */
-  loss?: number; ply?: number
+  loss?: number; ply?: number; game?: string
   /** Nastavak rješenja, ocjena i teme, za puzzle s Lichessa. */
   line?: string[]; rating?: number; themes?: string[]
   /** Potez koji je doveo do pozicije i strana koja rješava. */

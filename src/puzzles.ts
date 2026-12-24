@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js'
 import type { Puzzle } from './backup.ts'
+import { croatian, knownFamilies } from './croatian.ts'
 
 export const themes: [string, string][] = [
   ['mix', 'Miješano'], ['mateIn1', 'Mat u 1'], ['mateIn2', 'Mat u 2'], ['mateIn3', 'Mat u 3'], ['backRankMate', 'Mat na osnovnom redu'],
@@ -10,6 +11,9 @@ export const themes: [string, string][] = [
 
 /** Lichess otvaranja u puzzlima piše bez apostrofa i s podvlakama: "King's Gambit" je Kings_Gambit. */
 export const openingAngle = (name: string) => name.replace(/['’.,]/g, '').trim().replace(/\s+/g, '_')
+
+/** Hrvatski naziv za Lichessovu oznaku otvaranja; nepoznata ostaje na engleskom. */
+export const angleName = (angle: string) => croatian(knownFamilies.find((name) => openingAngle(name) === angle) ?? angle.replaceAll('_', ' '))
 
 type Raw = { game: { pgn: string }; puzzle: { rating: number; solution: string[]; themes: string[] } }
 

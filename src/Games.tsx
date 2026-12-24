@@ -5,6 +5,8 @@ import { percent } from './explorer'
 import { playerKey } from './account'
 import { croatian, plural } from './croatian'
 import { analyse } from './engine'
+import Insights from './Insights.tsx'
+import { gameStat, lossAt, readStats, statsKey, type GameStat } from './insights.ts'
 import { puzzlesKey, type Puzzle } from './backup'
 import { applyGames, costly, downloadGames, habits, reviewGames, type GameReport, type Site } from './games.ts'
 import { moveText } from './lines.ts'
@@ -52,7 +54,7 @@ function loadPlayer(): Player | null {
 // Učitane partije ostaju dok je stranica otvorena, i kad prijeđeš u drugu karticu.
 const opened = { user: '', pgn: '', auto: false, mistakes: {} as Record<string, Puzzle[]> }
 
-async function findMistakes(report: GameReport, progress: (text: string) => void, stopped: () => boolean) {
+async function findMistakes(report: GameReport, progress: (text: string) => void, stopped: () => boolean, user: string): Promise<{ found: Puzzle[]; stat: GameStat } | null> {
   const game = new Chess()
   const fens = [game.fen()]
   for (const san of report.moves) { game.move(san); fens.push(game.fen()) }
@@ -65,11 +67,12 @@ async function findMistakes(report: GameReport, progress: (text: string) => void
       ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
       : await analyse(fen, 11))
   }
-  return report.moves.flatMap((played, i): Puzzle[] => {
+  const found = report.moves.flatMap((played, i): Puzzle[] => {
     const mine = (i % 2 === 0) === (report.color === 'w')
-    const loss = evals[i].cp + evals[i + 1].cp
-    return mine && loss >= 150 ? [{ fen: fens[i], best: evals[i].best, played, loss: Math.min(loss, 10000), ply: i }] : []
+    const loss = lossAt(evals, i)
+    return mine && loss >= 150 ? [{ fen: fens[i], best: evals[i].best, played, loss, ply: i, game: report.id }] : []
   })
+  return { found, stat: gameStat(report, user, fens, evals) }
 }
 
 type Props = {
@@ -80,13 +83,19 @@ type Props = {
   onPreview: (report: GameReport | null) => void
   cards: Cards
   onCards: (cards: Cards) => void
+  onPractice: (source: string) => void
 }
 
-export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards }: Props) {
+export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice }: Props) {
   const [user, setUser] = useState(() => opened.user || (loadPlayer()?.user ?? ''))
   const [pgn, setPgn] = useState(opened.pgn)
   const [busy, setBusy] = useState(false)
-  const [mistakes, setMistakes] = useState(opened.mistakes)
+  const [stats, setStats] = useState(() => readStats(localStorage))
+  // Već analizirane partije ne analiziraju se ponovno ni nakon osvježavanja.
+  const [mistakes, setMistakes] = useState(() => {
+    const saved = load()
+    return { ...Object.fromEntries(stats.map((g) => [g.id, saved.filter((p) => p.game === g.id)])), ...opened.mistakes }
+  })
   const [filter, setFilter] = useState<'all' | 'you' | 'gap' | 'mistakes'>('all')
   const stop = useRef(false)
   const [status, setStatus] = useState('')
@@ -134,10 +143,15 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     let count = 0
     try {
       for (const [i, report] of list.entries()) {
-        const found = await findMistakes(report, (text) => setStatus(`Partija ${i + 1}/${list.length}, ${text}`), () => stop.current)
-        if (!found) break
+        const result = await findMistakes(report, (text) => setStatus(`Partija ${i + 1}/${list.length}, ${text}`), () => stop.current, user.trim().toLowerCase())
+        if (!result) break
+        const { found, stat } = result
         count += found.length
-        setMistakes(remember(report.id, found))
+        remember(report.id, found)
+        setMistakes((old) => ({ ...old, [report.id]: found }))
+        const kept = [stat, ...readStats(localStorage).filter((g) => g.id !== stat.id)].slice(0, 300)
+        setStats(kept)
+        localStorage.setItem(statsKey, JSON.stringify(kept))
         const old = all
         all = [...found, ...old.filter((p) => !found.some((f) => f.fen === p.fen))].slice(0, 200)
         localStorage.setItem(puzzlesKey, JSON.stringify(all))
@@ -210,6 +224,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
       {!reports.length && <p>Upiši svoje korisničko ime s Lichessa ili Chess.coma i dohvati partije. Linija će pokazati gdje skrećeš s repertoara i koje te pogreške najviše koštaju.</p>}
       {main && <p className="lead">{Object.keys(costs).length ? main.report.kind === 'you' ? 'Najviše te košta skretanje' : 'Najviše te košta protivnikovo iznenađenje' : main.report.kind === 'you' ? 'Najčešće skrećeš potezom' : 'Protivnici te najčešće iznenade potezom'} {main.report.played} nakon {main.report.path.length ? moveText(main.report.path) : 'početka'}: {plural(main.count, 'put', 'puta', 'puta')} u {plural(reports.length, 'partiji', 'partije', 'partija')}.</p>}
       {mine.length + theirs.length > 0 && <div className="habits">{ranked.slice(0, 12).map(habit)}<p className="why">Crveni broj je ukupni gubitak u pješacima u tim partijama, po ocjeni Stockfisha.</p></div>}
+      <Insights stats={stats.filter((g) => g.user === user.trim().toLowerCase())} onPractice={onPractice} />
       {counted.hits > 0 && <div className="notice"><p>U ovim partijama iz repertoara si pogodio {plural(counted.hits, 'poziciju', 'pozicije', 'pozicija')} za ponavljanje.</p><button type="button" onClick={countGames}>Uračunaj u trening</button></div>}
       <details className="source" open={!reports.length || undefined}><summary>Račun i izvor partija</summary><div className="stack">
       {!window.claude && (account
