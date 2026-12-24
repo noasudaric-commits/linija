@@ -19,7 +19,7 @@ export default function Insights({ stats, onPractice }: { stats: GameStat[]; onP
       <h3>Faze partije</h3>
       {phases.map((p) => row(p.phase, phaseNames[p.phase], `${plural(p.n, 'tvoj potez', 'tvoja poteza', 'tvojih poteza')}${p.small ? ', premalen uzorak' : ''}`, p.n ? `−${pawns(p.loss)} po potezu` : '–', p.phase))}
       {kinds.length > 0 && <h3>Pogreške koje se ponavljaju</h3>}
-      {kinds.map((k) => row(k.kind, kindNames[k.kind][0], k.kind === 'other' ? 'Vježbaj na svojim pozicijama' : 'Otvori zadatke za ovu vježbu', plural(k.n, 'put', 'puta', 'puta'), kindNames[k.kind][1]))}
+      {kinds.map((k) => row(k.kind, kindNames[k.kind][0], kindNames[k.kind][1] === 'own' ? 'Vježbaj na svojim pozicijama' : 'Otvori zadatke za ovu vježbu', plural(k.n, 'put', 'puta', 'puta'), kindNames[k.kind][1]))}
       {openings.length > 0 && <h3>Otvaranja</h3>}
       {openings.slice(0, 8).map((o) => row(o.color + o.name, croatian(o.name), `${o.small ? 'Premalen uzorak. ' : ''}${o.color === 'w' ? 'Bijeli' : 'Crni'}, ${plural(o.n, 'partija', 'partije', 'partija')}, −${pawns(o.loss)} po potezu`, o.score === null ? '–' : `${Math.round(o.score * 100)}% bodova`, openingAngle(o.name)))}
       <h3>Kroz vrijeme</h3>

@@ -6,7 +6,8 @@ import { playerKey } from './account'
 import { croatian, plural } from './croatian'
 import { analyse } from './engine'
 import Insights from './Insights.tsx'
-import { gameStat, lossAt, readStats, statsKey, type GameStat } from './insights.ts'
+import type { Eval } from './classify.ts'
+import { gameStat, lossAt, readStats, statsKey, version, type GameStat } from './insights.ts'
 import { puzzlesKey, type Puzzle } from './backup'
 import { applyGames, costly, downloadGames, habits, reviewGames, type GameReport, type Site } from './games.ts'
 import { moveText } from './lines.ts'
@@ -58,14 +59,14 @@ async function findMistakes(report: GameReport, progress: (text: string) => void
   const game = new Chess()
   const fens = [game.fen()]
   for (const san of report.moves) { game.move(san); fens.push(game.fen()) }
-  const evals: { cp: number; best: string }[] = []
+  const evals: Eval[] = []
   for (const [i, fen] of fens.entries()) {
     if (stopped()) return null
     progress(`potez ${Math.ceil(i / 2)}/${Math.ceil(fens.length / 2)}`)
     const position = new Chess(fen)
     evals.push(position.isGameOver()
       ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
-      : await analyse(fen, 11))
+      : await analyse(fen, 11).then(({ cp, best, lines }) => ({ cp, best, pv: lines[0]?.pv })))
   }
   const found = report.moves.flatMap((played, i): Puzzle[] => {
     const mine = (i % 2 === 0) === (report.color === 'w')
@@ -195,7 +196,8 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     })().catch(() => { /* bez enginea ostaje poredak po broju */ })
     return () => { alive = false }
   }, [mine, theirs])
-  const waiting = reports.filter((r) => !mistakes[r.id]).slice(0, 20)
+  const analysed = useMemo(() => new Set(stats.filter((g) => g.v === version).map((g) => g.id)), [stats])
+  const waiting = reports.filter((r) => !analysed.has(r.id)).slice(0, 20)
   const shown = reports.filter((r) => filter === 'all' || (filter === 'mistakes' ? mistakes[r.id]?.length : r.kind === filter))
   const account = readAccount()
   const habit = ({ report: r, count }: { report: GameReport; count: number }) => {

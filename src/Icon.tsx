@@ -12,6 +12,7 @@ const paths = {
   back: 'M15 5l-8 7 8 7',
   next: 'M9 5l8 7-8 7',
   trash: 'M5 7h14M10 7V4h4v3m-7 0l1 13h8l1-13M10.500 11v5m3-5v5',
+  undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
   gear: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4',
   chip: 'M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4',

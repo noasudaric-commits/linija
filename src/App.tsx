@@ -11,6 +11,7 @@ import { parseExtras, puzzlesKey, readExtras, streakKey, type Puzzle } from './b
 import { analyse, stopLive, type Evaluation } from './engine'
 import { startDrag, wasDropped } from './drag'
 import { addLines, pickReply, starterLines } from './train'
+import { statsKey } from './insights.ts'
 import { lessonKey } from './lesson'
 import PuzzlePanel from './PuzzlePanel'
 import { nextScore, readScore, scoreKey } from './puzzles'
@@ -164,7 +165,26 @@ export default function App() {
     }
   }
 
+  const [past, setPast] = useState<RepertoireWorkspace[]>([])
+  const contents = (ws: RepertoireWorkspace) => [ws.repertoires.w.variations, ws.repertoires.b.variations, ws.others, ws.names?.w, ws.names?.b, ws.repertoires.w.chapters, ws.repertoires.b.chapters]
+
+  function undo() {
+    const before = past.at(-1)
+    if (!before) return
+    // Komentari napisani u međuvremenu ostaju.
+    const merged = (side: RepertoireSide) => ({ ...before.repertoires[side], ...(before.names?.[side] === workspace.names?.[side] && repertoires[side].notes ? { notes: repertoires[side].notes } : {}) })
+    setPast(past.slice(0, -1))
+    const next = { ...before, repertoires: { w: merged('w'), b: merged('b') } }
+    setWorkspace({ workspace: next, canSave })
+    setSelected(null)
+    setNote('Zadnja promjena repertoara je poništena.')
+    if (canSave) save(next)
+  }
+
   function updateWorkspace(next: RepertoireWorkspace) {
+    // Listanje poteza i pisanje komentara nisu promjene koje se poništavaju.
+    const now = contents(next)
+    if (contents(workspace).some((part, i) => part !== now[i])) setPast([...past.slice(-19), workspace])
     setWorkspace({ workspace: next, canSave })
     setSelected(null)
     if (canSave) save(next)
@@ -313,11 +333,28 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (tab === 'home' || tab === 'puzzle' || tab === 'model' || training || playing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog') || event.altKey || event.ctrlKey || event.metaKey) return
+      if (tab === 'home' || tab === 'puzzle' || tab === 'model' || training || playing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+        event.preventDefault()
+        undo()
+        return
+      }
+      if (event.ctrlKey || event.metaKey) return
+      if ((event.key === 'Delete' || event.key === 'Backspace') && history.length) {
+        event.preventDefault()
+        void deleteMove()
+        return
+      }
       let path: string[] | null = null
       if (event.key === 'ArrowLeft' && history.length) path = history.slice(0, -1)
       if (event.key === 'ArrowRight' && nextMoves.length) path = [...history, nextMoves[0]]
       if (event.key === 'Home' && history.length) path = []
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && history.length) {
+        // Gore i dolje mijenjaju varijaciju na istom potezu.
+        const siblings = Object.keys(continuations(variations, history.slice(0, -1)))
+        const at = siblings.indexOf(history.at(-1)!) + (event.key === 'ArrowDown' ? 1 : -1)
+        if (siblings[at]) path = [...history.slice(0, -1), siblings[at]]
+      }
       if (!path) return
       event.preventDefault()
       goTo(path)
@@ -326,6 +363,8 @@ export default function App() {
     function onStorage(event: StorageEvent) {
       if (event.key === cardsKey) setCards(readCards(localStorage))
       if (event.key !== storageKey) return
+      // Druga kartica ima novije stanje, pa se starije odavde više ne vraća.
+      setPast([])
       setWorkspace(loadWorkspace())
       setSelected(null)
     }
@@ -360,14 +399,15 @@ export default function App() {
       const text = await file.text()
       const next = parseWorkspace(text)
       const progress = parseCards(text)
-      const { puzzles, streak, score: saved, lesson: savedLesson } = parseExtras(text)
+      const { puzzles, streak, score: saved, lesson: savedLesson, analysis } = parseExtras(text)
       const { w, b } = next.repertoires
       const more = next.others?.length ?? 0
       // Kopija bez popisa drugih repertoara ne smije obrisati postojeće.
       if (!next.others && workspace.others) next.others = workspace.others
-      const also = [progress && 'napredak treninga', puzzles && `zadaci (${puzzles.length})`, streak && 'niz dana', saved && 'ocjena zadataka', savedLesson && 'dnevna lekcija'].filter(Boolean).join(', ')
+      const also = [progress && 'napredak treninga', puzzles && `zadaci (${puzzles.length})`, streak && 'niz dana', saved && 'ocjena zadataka', savedLesson && 'dnevna lekcija', analysis && `analiza partija (${analysis.length})`].filter(Boolean).join(', ')
       const question = `Zamijeniti sadašnji repertoar kopijom? Bijeli: ${countMoves(w.variations)} poteza, crni: ${countMoves(b.variations)}${more ? `, još repertoara: ${more}` : ''}.${also && ` Zamjenjuje se i: ${also}.`}`
       if (await ask(question, ['Zamijeni', 'Odustani']) !== 'Zamijeni') return
+      if (canSave) setPast([...past.slice(-19), workspace])
       setWorkspace({ workspace: next, canSave: true })
       setSelected(null)
       save(next)
@@ -376,6 +416,7 @@ export default function App() {
         if (progress) localStorage.setItem(cardsKey, JSON.stringify(progress))
         if (puzzles) localStorage.setItem(puzzlesKey, JSON.stringify(puzzles))
         if (saved) { setScore(saved); localStorage.setItem(scoreKey, JSON.stringify(saved)) }
+        if (analysis) localStorage.setItem(statsKey, JSON.stringify(analysis))
         if (savedLesson) localStorage.setItem(lessonKey, JSON.stringify(savedLesson))
         if (streak) localStorage.setItem(streakKey, JSON.stringify(streak))
       } catch { setNote('Repertoar je vraćen, ali dio ostalih podataka nije spremljen.') }
@@ -557,7 +598,7 @@ export default function App() {
             <li>U „Repertoar” klikni predloženi potez ili ga odigraj na ploči i dodan je.</li>
             <li>„Trening” vježba ono što si spremio. Pogreške se češće vraćaju.</li>
             <li>U „Partije” vidiš gdje skrećeš ti, a gdje protivnici.</li>
-            <li>Strelice lijevo i desno listaju poteze.</li>
+            <li>Tipke ← i → listaju poteze, ↑ i ↓ mijenjaju varijaciju, Backspace briše potez, a ⌘Z poništava promjenu.</li>
             <li>Povremeno izvezi sigurnosnu kopiju.</li>
           </ul>
           <About />
@@ -644,6 +685,7 @@ export default function App() {
           <button type="button" className="flip" aria-label="Potez natrag" title="Potez natrag" disabled={!history.length} onClick={() => goTo(history.slice(0, -1))}><Icon name="back" /></button>
           <button type="button" className="flip" aria-label="Potez naprijed" title="Potez naprijed" disabled={!nextMoves.length} onClick={() => goTo([...history, nextMoves[0]])}><Icon name="next" /></button>
           <button type="button" className="flip" aria-label="Obriši potez" title="Obriši potez" disabled={!history.length} onClick={deleteMove}><Icon name="trash" /></button>
+          <button type="button" className="flip" aria-label="Poništi promjenu" title="Poništi zadnju promjenu repertoara (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
         </>}
         <span className="gap" />
         <button type="button" className="flip" aria-label="Računalna analiza" title="Računalna analiza" aria-pressed={engineOn} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>

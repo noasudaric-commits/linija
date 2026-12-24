@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Chess } from 'chess.js'
 import { reviewCalc } from '../src/calc.ts'
-import { classify, gameStat, insights, lossAt, phaseOf, readStats } from '../src/insights.ts'
+import { classify } from '../src/classify.ts'
+import { gameStat, insights, lossAt, phaseOf, readStats } from '../src/insights.ts'
 import { listModels, toModel } from '../src/models.ts'
 
 const play = (...moves) => { const g = new Chess(); moves.forEach((m) => g.move(m)); return g.fen() }
@@ -18,7 +19,6 @@ test('mistakes are named by what can be checked on the board', () => {
   const before = play('e4', 'e5', 'Qh5', 'Nc6')
   const after = play('e4', 'e5', 'Qh5', 'Nc6', 'Qxe5+')
   assert.equal(classify(before, after, { cp: 0, best: 'g1f3' }, { cp: 800, best: 'c6e5' }), 'hanging')
-  assert.equal(classify(after, after, { cp: 800, best: 'c6e5' }, { cp: 0, best: '' }), 'missedCapture')
   assert.equal(classify(before, after, { cp: 10000, best: '' }, { cp: 0, best: '' }), 'missedMate')
   assert.equal(classify(before, after, { cp: 0, best: '' }, { cp: 10000, best: '' }), 'allowedMate')
   assert.equal(lossAt([{ cp: 2500 }, { cp: -1500 }], 0), 0)
@@ -56,4 +56,29 @@ test('model games prefer wins of your side and start at the shared position', ()
   assert.deepEqual(listModels(raw, 'b').map((g) => [g.id, g.won]), [['3', true], ['1', null], ['2', false]])
   const model = toModel('1. Nf3 Nf6 2. c4 e6 3. d4 d5 *', 'x', play('d4', 'Nf6', 'c4', 'e6', 'Nf3'), 'w')
   assert.equal(model.start, 5)
+})
+
+const step = (fen, uci) => { const g = new Chess(fen); g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4) }); return g.fen() }
+const quiet = { cp: 100, best: 'e8d8', pv: ['e8d8'] }
+
+test('missed tactics need a line that really wins material', () => {
+  // Skakač s d5 skače na c7 i napada kralja i topa na a8.
+  const fork = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
+  const line = { cp: 500, best: 'd5c7', pv: ['d5c7', 'e8d7', 'c7a8'] }
+  assert.equal(classify(fork, step(fork, 'e1e2'), line, quiet), 'missedFork')
+  assert.equal(classify(fork, step(fork, 'e1e2'), { ...line, pv: ['d5c7', 'e8d7'] }, { ...quiet, cp: 0 }), 'thrown')
+  // Top na e1 veže skakača na e5 za kralja i u liniji ga uzima.
+  const pin = '4k3/8/8/4n3/8/8/8/R5K1 w - - 0 1'
+  assert.equal(classify(pin, step(pin, 'g1g2'), { cp: 400, best: 'a1e1', pv: ['a1e1', 'e8f7', 'e1e5'] }, quiet), 'missedPin')
+  // Lovac s d3 otkriva topa na d1 prema dami na d8.
+  const open = '3q2k1/5ppp/8/8/8/3B4/8/3R2K1 w - - 0 1'
+  assert.equal(classify(open, step(open, 'g1f1'), { cp: 600, best: 'd3h7', pv: ['d3h7', 'g8h7', 'd1d8'] }, { cp: 100, best: 'g8f8', pv: ['g8f8'] }), 'missedDiscovery')
+})
+
+test('bad trades and lost pieces are told apart', () => {
+  // Top uzima lovca na e5, a skakač ga vraća.
+  const fen = '4k3/8/2n5/4b3/8/8/8/4R1K1 w - - 0 1'
+  assert.equal(classify(fen, step(fen, 'e1e5'), { cp: 200, best: 'g1f2' }, { cp: 500, best: 'c6e5', pv: ['c6e5'] }), 'badTrade')
+  const hang = '4k3/8/2n5/8/8/8/8/3R2K1 w - - 0 1'
+  assert.equal(classify(hang, step(hang, 'd1d4'), { cp: 200, best: 'g1f2' }, { cp: 500, best: 'c6d4', pv: ['c6d4'] }), 'hanging')
 })

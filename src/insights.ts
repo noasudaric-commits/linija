@@ -1,25 +1,25 @@
-import { Chess } from 'chess.js'
+import { classify, type Eval, type Kind } from './classify.ts'
 import { epd } from './explorer.ts'
 import type { GameReport } from './games.ts'
 import { openings } from './openings.ts'
 
 export type Phase = 'opening' | 'middlegame' | 'endgame'
-export type Kind = 'missedMate' | 'allowedMate' | 'hanging' | 'missedCapture' | 'other'
 export type GameStat = {
-  id: string; user: string; day: string; color: 'w' | 'b'; opening: string; score: number | null
+  /** Inačica pravila; starije partije mogu se analizirati ponovno. */
+  v: number; id: string; user: string; day: string; color: 'w' | 'b'; opening: string; score: number | null
   phases: Record<Phase, { n: number; loss: number }>; kinds: Partial<Record<Kind, number>>
 }
-export type Eval = { cp: number; best: string }
+export const version = 2
 
 export const statsKey = 'linija:analysis'
 export const phaseNames: Record<Phase, string> = { opening: 'Otvaranje', middlegame: 'Središnjica', endgame: 'Završnica' }
 /** Naziv pogreške i tema zadataka kojom se vježba. */
 export const kindNames: Record<Kind, [string, string]> = {
-  hanging: ['Ostavljena figura', 'hangingPiece'], missedCapture: ['Propušteno uzimanje', 'hangingPiece'], missedMate: ['Propušten mat', 'mateIn2'],
-  allowedMate: ['Dopušten mat', 'defensiveMove'], other: ['Ostale pogreške', 'own'],
+  hanging: ['Ostavljena figura', 'hangingPiece'], missedFork: ['Propuštena vilica', 'fork'], missedPin: ['Propušteno vezivanje', 'pin'], missedDiscovery: ['Propušten otkriveni napad', 'discoveredAttack'],
+  missedMate: ['Propušten mat', 'mateIn2'], allowedMate: ['Dopušten mat', 'defensiveMove'], badTrade: ['Loša izmjena', 'hangingPiece'], missedCapture: ['Propušten dobitak materijala', 'hangingPiece'],
+  lostMaterial: ['Dopušten gubitak materijala', 'defensiveMove'], thrown: ['Ispuštena prednost', 'own'], other: ['Ostale pogreške', 'own'],
 }
 
-const worth: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 const clamp = (cp: number) => Math.max(-1000, Math.min(1000, cp))
 
 /** Gubitak poteza. Razlika između +15 i +25 nije pogreška, pa se ocjene režu na 10 pješaka. */
@@ -30,26 +30,9 @@ export function phaseOf(fen: string, ply: number): Phase {
   return (fen.split(' ')[0].match(/[qrbn]/gi)?.length ?? 0) <= 6 ? 'endgame' : ply < 20 ? 'opening' : 'middlegame'
 }
 
-/** Potez koji osvaja figuru: uzima vrjedniju ili onu koju se ne može vratiti. */
-function winsPiece(fen: string, uci: string): boolean {
-  if (!uci) return false
-  const game = new Chess(fen)
-  const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
-  if (!move.captured || move.captured === 'p') return false
-  return worth[move.captured] > worth[move.piece] || !game.moves({ verbose: true }).some((m) => m.to === move.to)
-}
-
-export function classify(before: string, after: string, mine: Eval, reply: Eval): Kind {
-  if (mine.cp >= 10000) return 'missedMate'
-  if (reply.cp >= 10000) return 'allowedMate'
-  if (winsPiece(after, reply.best)) return 'hanging'
-  if (winsPiece(before, mine.best)) return 'missedCapture'
-  return 'other'
-}
-
 export function gameStat(report: GameReport, user: string, fens: string[], evals: Eval[]): GameStat {
   const stat: GameStat = {
-    id: report.id, user, day: report.day, color: report.color, score: report.score,
+    v: version, id: report.id, user, day: report.day, color: report.color, score: report.score,
     opening: fens.reduce((name, fen) => openings[epd(fen)] ?? name, '').split(':')[0],
     phases: { opening: { n: 0, loss: 0 }, middlegame: { n: 0, loss: 0 }, endgame: { n: 0, loss: 0 } }, kinds: {},
   }
@@ -69,7 +52,7 @@ export function gameStat(report: GameReport, user: string, fens: string[], evals
 export function readStats(storage: Pick<Storage, 'getItem'>): GameStat[] {
   try {
     const saved = JSON.parse(storage.getItem(statsKey) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((s) => typeof s?.id === 'string' && typeof s.day === 'string' && s.phases?.endgame && s.kinds) : []
+    return Array.isArray(saved) ? saved.filter((s) => typeof s?.id === 'string' && typeof s.user === 'string' && typeof s.day === 'string' && typeof s.opening === 'string' && (['opening', 'middlegame', 'endgame'] as const).every((p) => Number.isFinite(s.phases?.[p]?.n) && Number.isFinite(s.phases[p].loss)) && typeof s.kinds === 'object' && s.kinds) : []
   } catch { return [] }
 }
 
