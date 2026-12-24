@@ -1,0 +1,68 @@
+import { Chess } from 'chess.js'
+import { epd, games, type Stats } from './explorer.ts'
+import { openings } from './openings.ts'
+
+export type Row = { san: string; name: string; mine: boolean; masters?: number; n?: number; share?: number; score?: number; result?: { white: number; draws: number; black: number }; cp?: number }
+export type Sort = 'popular' | 'masters' | 'eval' | 'score'
+
+/** Predloženi potezi: statistika, engine i ono što je već u repertoaru. Ocjena je iz perspektive strane na potezu, uspjeh iz perspektive `side`. */
+export function candidates(fen: string, side: 'w' | 'b', covered: string[], stats: Stats | undefined, evals: Record<string, number>, sort: Sort, masters?: Stats): Row[] {
+  const found = new Map((stats?.moves ?? []).map((m) => [m.san, m]))
+  const elite = new Map((masters?.moves ?? []).map((m) => [m.san, games(m) / (games(masters!) || 1)]))
+  const rows = [...new Set([...covered, ...found.keys(), ...elite.keys(), ...Object.keys(evals)])].map((san): Row => {
+    const game = new Chess(fen)
+    game.move(san)
+    const m = found.get(san)
+    const n = m && games(m)
+    return {
+      san, name: openings[epd(game.fen())] ?? '', mine: covered.includes(san), cp: evals[san], masters: elite.get(san),
+      ...(m && n && stats ? { n, share: n / games(stats), score: ((side === 'w' ? m.white : m.black) + m.draws / 2) / n, result: { white: m.white, draws: m.draws, black: m.black } } : {}),
+    }
+  })
+  // Uspjeh na šačici partija ne govori ništa, pa rijetki potezi idu na kraj.
+  const value = (r: Row) => (sort === 'eval' ? r.cp : sort === 'masters' ? r.masters : sort === 'score' ? ((r.share ?? 0) >= 0.01 ? r.score : undefined) : stats ? r.share : r.masters) ?? -Infinity
+  const order = (a: Row, b: Row) => (value(a) === value(b) ? 0 : value(b) > value(a) ? 1 : -1)
+  return rows.sort((a, b) => order(a, b) || (b.cp ?? -Infinity) - (a.cp ?? -Infinity) || 0)
+}
+
+/** Prijedlog: najigraniji potez među onima koji po Stockfishu gube najviše 0,3 pješaka prema najboljem. */
+export function suggest(rows: Row[]): Row | undefined {
+  const rated = rows.filter((r) => r.cp !== undefined)
+  const top = Math.max(...rated.map((r) => r.cp!))
+  return rated.filter((r) => r.cp! >= top - 30).sort((a, b) => (b.share ?? b.masters ?? 0) - (a.share ?? a.masters ?? 0) || b.cp! - a.cp!)[0]
+}
+
+const objects = { p: 'pješaka', n: 'skakača', b: 'lovca', r: 'topa', q: 'damu', k: 'kralja' }
+const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
+
+/** Što potez radi na ploči; samo ono što se može provjeriti iz pozicije. */
+export function idea(fen: string, san: string): string {
+  const game = new Chess(fen)
+  const move = game.move(san)
+  if (game.isCheckmate()) return 'matira'
+  const found: string[] = []
+  if (move.isKingsideCastle() || move.isQueensideCastle()) found.push('sklanja kralja i uključuje topa')
+  if (move.captured) found.push(`uzima ${objects[move.captured]}`)
+  if (move.promotion) found.push('promovira pješaka')
+  if (game.inCheck()) found.push('daje šah')
+  if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(move.to)) found.push('zauzima središte')
+  const home = move.color === 'w' ? '1' : '8'
+  if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === home && move.to[1] !== home) found.push(`razvija ${objects[move.piece]}`)
+  const enemy = move.color === 'w' ? 'b' : 'w'
+  // Napad vrijedi spomenuti samo ako je figura nebranjena ili vrjednija od napadača.
+  const target = game.board().flat().filter((p) => p && p.color === enemy && p.type !== 'k' && game.attackers(p.square, move.color).includes(move.to) &&
+    (worth[p.type] > worth[game.get(move.to)!.type] || !game.attackers(p.square, enemy).length)).sort((a, b) => worth[b!.type] - worth[a!.type])[0]
+  if (target) found.push(`napada ${objects[target.type]} na ${target.square}`)
+  return found.slice(0, 2).join(' i ')
+}
+
+export function reason(fen: string, row: Row, rows: Row[]): string {
+  const top = Math.max(...rows.map((r) => r.cp ?? -Infinity))
+  const parts = [
+    idea(fen, row.san),
+    row.cp === undefined ? '' : row.cp >= top - 5 ? 'po Stockfishu je najbolji' : `po Stockfishu je ${((top - row.cp) / 100).toFixed(1).replace('.', ',')} slabiji od najboljeg`,
+    row.share ? `igra se u ${Math.round(row.share * 100)}% partija` : '',
+    row.score !== undefined && (row.n ?? 0) >= 100 ? `donosi ti ${Math.round(row.score * 100)}% bodova` : '',
+  ].filter(Boolean)
+  return parts.length ? `Zašto ${row.san}: ${parts.join(', ').replace(/, ([^,]*)$/, ' i $1')}.` : ''
+}
