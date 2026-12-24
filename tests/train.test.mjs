@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Chess } from 'chess.js'
+import { starters } from '../src/starters.ts'
 import { addLines, pickReply, starterLines } from '../src/train.ts'
 
 test('every starter line is legal', () => {
-  for (const line of [...starterLines.w, ...starterLines.b]) {
+  for (const line of [...starterLines.w, ...starterLines.b, ...starters.flatMap((s) => s.lines)]) {
     const game = new Chess()
     for (const san of line.split(' ')) assert.equal(game.move(san).san, san, line)
   }
@@ -30,4 +31,20 @@ test('correct answers postpone a position and mistakes bring it back', () => {
   const tree = { e4: { e5: { Nf3: {} } } }
   assert.equal(dueCount(tree, [], 'w', {}, 0), 2)
   assert.equal(dueCount(tree, [], 'w', { 'w ': good }, 0), 1)
+})
+
+test('ready repertoires end on your move and never disagree with themselves', () => {
+  for (const { side, name, lines } of starters) {
+    const answers = new Map()
+    for (const line of lines) {
+      const moves = line.split(' ')
+      assert.equal(moves.length % 2 === 1, side === 'w', `${name}: ${line}`)
+      moves.forEach((san, i) => {
+        if ((i % 2 === 0) !== (side === 'w')) return
+        const before = moves.slice(0, i).join(' ')
+        assert.equal(answers.get(before) ?? san, san, `${name}: ${before}`)
+        answers.set(before, san)
+      })
+    }
+  }
 })

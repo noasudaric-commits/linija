@@ -3,7 +3,8 @@ import { Chess } from 'chess.js'
 import { login, loginProblem, logout, readAccount, readToken, tokenKey } from './account'
 import Builder from './Builder'
 import { allRatings, allSpeeds, fetchStats, filterText, games, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
-import Grow from './Grow.tsx'
+import Autofill from './Autofill.tsx'
+import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
 import { saveFile } from './download'
 import { analyseCoverage, goalKey, readGoal, under } from './coverage.ts'
@@ -64,6 +65,33 @@ export default function Explorer({ active, history, variations, side, covered, a
     try { localStorage.setItem('linija:stats', JSON.stringify(next)) } catch { setStatus('Nema mjesta za spremanje statistike.') }
   }
 
+  /** Jedna pozicija, s razmakom koji Lichess podnosi. */
+  async function loadPath(path: string[]) {
+    const f = at(path)
+    const found = await fetchStats(f, source, token.trim())
+    store({ ...latest.current, [statsKey(source, f)]: found })
+    await new Promise((r) => setTimeout(r, 500))
+  }
+
+  // Za tri najčešća izbora dohvaća i odgovore protivnika, da procjena novih poteza ima podlogu.
+  const mine = (history.length % 2 === 0) === (side === 'w')
+  const lookahead = mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
+  const absent = lookahead.find((san) => !statsFor([...history, san]))
+  const absentPath = absent ? [...history, absent].join(' ') : ''
+  useEffect(() => {
+    if (!active || !local || wanted || problem || busy || !absentPath) return
+    let alive = true
+    const f = at(absentPath.split(' '))
+    const timer = setTimeout(() => {
+      fetchStats(f, token ? filter : null, token.trim()).then(
+        (found) => store({ ...latest.current, [statsKey(token ? filter : null, f)]: found }),
+        (error) => { if (alive) setProblem(error.message) })
+    }, 600)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [active, local, wanted, problem, busy, absentPath, filter, token])
+  const reach = mine ? reachOf(history, side, statsFor) : undefined
+  const costs = Object.fromEntries(lookahead.flatMap((san) => { const next = statsFor([...history, san]); return next && reach !== undefined ? [[san, 1 + estimateMoves(next, reach, goal)]] : [] }))
+
   /** Preuzima točno one pozicije koje pokrivenost treba; svaki odgovor suzi ili proširi popis. */
   async function download() {
     setBusy(true)
@@ -100,7 +128,7 @@ export default function Explorer({ active, history, variations, side, covered, a
       ) : local && <p className="filter">Baza majstora. <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess za svoj rejting</button></p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Pokušaj ponovno</button>{token && <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess</button>}</p>
         : stats && !games(stats) && <p className="filter">Za ovu poziciju nema partija.</p>}
-      <Builder fen={fen} side={side} covered={covered} answered={answered} finished={finished} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+      <Builder fen={fen} side={side} covered={covered} answered={answered} finished={finished} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
     <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
@@ -133,8 +161,8 @@ export default function Explorer({ active, history, variations, side, covered, a
         }} />
       </label>
       <p role="status">{status}</p>
-      <Grow variations={variations} side={side} statsFor={statsFor} onGrow={onGrow} />
     </details>
+    {local && <Autofill key={side} variations={variations} side={side} goal={goal} fenAt={at} known={(path) => latest.current[statsKey(source, at(path))]} load={loadPath} onGrow={onGrow} />}
     </div>
     </>
   )

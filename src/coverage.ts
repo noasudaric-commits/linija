@@ -8,7 +8,7 @@ export const readGoal = (storage: Pick<Storage, 'getItem'>) => { const saved = N
 export type Gap = { path: string[]; reply: string; reach: number }
 
 /** Potpunost: udio partija u kojima imaš odgovor dok je pozicija češća od 1 u `goal` partija. */
-export function analyseCoverage(root: Variations, side: 'w' | 'b', statsFor: (path: string[]) => Stats | undefined, goal: number) {
+export function analyseCoverage(root: Variations, side: 'w' | 'b', statsFor: (path: string[]) => Stats | undefined, goal: number, fromEmpty = false) {
   const gaps: Gap[] = []
   const missing: string[][] = []
   const walk = (node: Variations, path: string[], reach: number): number => {
@@ -33,7 +33,7 @@ export function analyseCoverage(root: Variations, side: 'w' | 'b', statsFor: (pa
     }
     return Math.max(0, done)
   }
-  const done = Object.keys(root).length ? walk(root, [], 1) : 0
+  const done = Object.keys(root).length || (fromEmpty && side === 'b') ? walk(root, [], 1) : 0
   return { done, unknown: missing.length, missing, gaps: gaps.sort((a, b) => b.reach - a.reach) }
 }
 

@@ -105,6 +105,9 @@ summary::-webkit-details-marker { display: none; }
 .eval span { position: absolute; inset: 0 auto 0 0; background: #e6eaec; transition: width .4s; }
 .eval b { position: relative; display: block; text-align: center; font-size: 13px; line-height: 23px; color: #fff; mix-blend-mode: difference; }
 
+.tracking { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 var(--pad); font-size: 13px; color: var(--muted); background: var(--hover); }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+
 /* Ploha popisa: sadržaj ima rub 20 px, redovi idu preko cijele širine */
 .panel { --pad: 20px; min-width: 0; background: var(--sheet); }
 .panel-head { display: grid; gap: 4px; padding: 16px var(--pad) 12px; }
@@ -197,6 +200,20 @@ summary::-webkit-details-marker { display: none; }
 .trend { display: grid; grid-template-columns: 12.5em 1fr 3em; gap: 10px; align-items: center; min-height: 32px; font-variant-numeric: tabular-nums; }
 .trend b { text-align: right; }
 
+.badge { position: absolute; z-index: 6; top: -2px; right: -2px; display: grid; place-items: center; min-width: 36%; height: 36%; padding: 0 2px; border-radius: 0 0 0 6px; font-size: clamp(11px, 1.5vw, 17px); line-height: 1; font-weight: 700; color: #fff; pointer-events: none; }
+.graph { width: 100%; height: 90px; border-radius: 4px; background: #090b0c; cursor: pointer; }
+.graph path { fill: #e6eaec; }
+.graph line { stroke: #66727a; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph .now { stroke: var(--go); stroke-width: 2; }
+.verdict { display: flex; gap: 10px; min-height: 66px; }
+.verdict i { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 6px; font-style: normal; font-weight: 700; color: #fff; }
+.moves { display: grid; grid-template-columns: 1fr 1fr; max-height: 220px; overflow: auto; border-block: 1px solid var(--line); }
+.moves button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border: 0; border-radius: 0; text-align: left; font-weight: 600; }
+.moves button[aria-current] { background: var(--chosen); }
+.moves small { width: 2em; }
+.moves i, .score i { font-style: normal; font-weight: 700; }
+.moves i { margin-left: auto; }
+
 /* Ostalo u plohi */
 .lines { list-style: none; margin: 0; padding: 0 var(--pad) 10px; font-size: 13px; }
 .lines li { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -212,6 +229,13 @@ summary::-webkit-details-marker { display: none; }
 .tool { display: grid; justify-items: start; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .tool p { color: var(--muted); }
 .tool .suggestion { width: 100%; }
+.tool .lead { color: var(--ink); }
+.san i { font-style: normal; }
+.starters { width: 100%; }
+.starters .row { width: 100%; margin: 0; padding-inline: 0; }
+.preview { width: 100%; max-height: 260px; overflow: auto; }
+.preview p { padding: 4px 0; }
+.preview b { color: var(--go); }
 .notice { display: grid; justify-items: start; gap: 10px; }
 .score { border-collapse: collapse; font-size: 13px; }
 .score td, .score th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: left; }

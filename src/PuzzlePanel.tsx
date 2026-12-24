@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isPuzzle, readExtras, type Puzzle } from './backup'
 import { readStats } from './insights.ts'
+import { isMe, readMe } from './me.ts'
 import { nextPersonal, personalSources, readRetries, seenKey } from './personal'
 import { buildLesson, lessonKey, readLesson, type Lesson } from './lesson'
 import { croatian } from './croatian'
@@ -18,14 +19,22 @@ type Props = {
   onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
 }
 
+/** Kad su vlastita imena poznata, tuđe partije koje si pregledavao ne ulaze u osobni niz. */
+function readMine() {
+  const me = readMe(localStorage)
+  const all = readStats(localStorage)
+  const stats = me.length ? all.filter((g) => isMe(me, g.user)) : all
+  const foreign = new Set(all.filter((g) => !stats.includes(g)).map((g) => g.id))
+  return { stats, own: (readExtras(localStorage).puzzles ?? []).filter((p) => !p.game || !foreign.has(p.game)) }
+}
+
 function readSeen(): string[] {
   try { const saved = JSON.parse(localStorage.getItem(seenKey) ?? '[]'); return Array.isArray(saved) ? saved : [] } catch { return [] }
 }
 
 export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, failed, roots, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
-  const [own] = useState(() => readExtras(localStorage).puzzles ?? [])
+  const [{ own, stats }, setMine] = useState(readMine)
   const [source, setSource] = useState(() => (wanted ? wanted : puzzle && !puzzle.rating ? 'own' : 'me'))
-  const [stats] = useState(() => readStats(localStorage))
   const [lesson, setLesson] = useState(() => readLesson(localStorage, new Date()))
   const [status, setStatus] = useState('')
   const openings = useMemo(() => [...new Set(roots.flatMap((root) => openingLines(root).map((o) => o.name)))].filter((n) => n !== 'Ostalo'), [roots])
@@ -58,6 +67,9 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
       try {
         setStatus('Biram zadatak za tebe…')
         const seen: string[] = readSeen()
+        // Analiza u pozadini možda je u međuvremenu dodala nove pogreške.
+        const { own, stats } = readMine()
+        setMine({ own, stats })
         const found = await nextPersonal(personalSources(own, stats, openings), readRetries(localStorage, isPuzzle), seen, turn.current++, async (angle) => {
           if (!local) return undefined
           if (!queue[angle]?.length) queue[angle] = await downloadPuzzles(angle, score.rating)

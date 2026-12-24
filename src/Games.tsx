@@ -5,22 +5,17 @@ import { percent } from './explorer'
 import { playerKey } from './account'
 import { croatian, plural } from './croatian'
 import { analyse } from './engine'
+import { deviationsKey, findMistakes, isReviewing, loadPuzzles, opened, saveReview, stopReview, unseen } from './review'
+import { isMe, readMe, saveMe } from './me.ts'
 import Insights from './Insights.tsx'
-import type { Eval } from './classify.ts'
-import { gameStat, lossAt, readStats, statsKey, version, type GameStat } from './insights.ts'
-import { puzzlesKey, type Puzzle } from './backup'
+import { readStats } from './insights.ts'
+import type { Puzzle } from './backup'
 import { applyGames, costly, downloadGames, habits, reviewGames, type GameReport, type Site } from './games.ts'
 import { moveText } from './lines.ts'
 import { login, loginProblem, readAccount } from './account'
 import { type Cards } from './schedule'
 import type { Parked } from './library.ts'
 import type { RepertoireSide } from './repertoireStorage'
-
-function load(): Puzzle[] {
-  try { return JSON.parse(localStorage.getItem(puzzlesKey) ?? '[]') } catch { return [] }
-}
-
-const remember = (id: string, found: Puzzle[]) => (opened.mistakes = { ...opened.mistakes, [id]: found })
 
 const losses = new Map<string, number>()
 
@@ -52,30 +47,7 @@ function loadPlayer(): Player | null {
   } catch { return null }
 }
 
-// Učitane partije ostaju dok je stranica otvorena, i kad prijeđeš u drugu karticu.
-const opened = { user: '', pgn: '', auto: false, mistakes: {} as Record<string, Puzzle[]> }
 
-async function findMistakes(report: GameReport, progress: (text: string) => void, stopped: () => boolean, user: string): Promise<{ found: Puzzle[]; stat: GameStat } | null> {
-  const game = new Chess()
-  const fens = [game.fen()]
-  const played: { fen: string; move: string }[] = []
-  for (const san of report.moves) { const m = game.move(san); played.push({ fen: m.before, move: m.from + m.to + (m.promotion ?? '') }); fens.push(game.fen()) }
-  const evals: Eval[] = []
-  for (const [i, fen] of fens.entries()) {
-    if (stopped()) return null
-    progress(`potez ${Math.ceil(i / 2)}/${Math.ceil(fens.length / 2)}`)
-    const position = new Chess(fen)
-    evals.push(position.isGameOver()
-      ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
-      : await analyse(fen, 11).then(({ cp, best, lines }) => ({ cp, best, pv: lines[0]?.pv })))
-  }
-  const found = report.moves.flatMap((san, i): Puzzle[] => {
-    const mine = (i % 2 === 0) === (report.color === 'w')
-    const loss = lossAt(evals, i)
-    return mine && loss >= 150 ? [{ fen: fens[i], best: evals[i].best, played: san, trail: played.slice(Math.max(0, i - 4), i), last: played[i - 1]?.move, loss, ply: i, game: report.id }] : []
-  })
-  return { found, stat: gameStat(report, user, fens, evals) }
-}
 
 type Props = {
   repertoires: Record<RepertoireSide, Parked[]>
@@ -86,16 +58,19 @@ type Props = {
   cards: Cards
   onCards: (cards: Cards) => void
   onPractice: (source: string) => void
+  /** Uključeno je praćenje vlastitih partija. */
+  onTrack: () => void
+  onReview: (report: GameReport) => void
 }
 
-export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice }: Props) {
+export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice, onTrack, onReview }: Props) {
   const [user, setUser] = useState(() => opened.user || (loadPlayer()?.user ?? ''))
   const [pgn, setPgn] = useState(opened.pgn)
   const [busy, setBusy] = useState(false)
   const [stats, setStats] = useState(() => readStats(localStorage))
   // Već analizirane partije ne analiziraju se ponovno ni nakon osvježavanja.
   const [mistakes, setMistakes] = useState(() => {
-    const saved = load()
+    const saved = loadPuzzles()
     return { ...Object.fromEntries(stats.map((g) => [g.id, saved.filter((p) => p.game === g.id)])), ...opened.mistakes }
   })
   const [filter, setFilter] = useState<'all' | 'you' | 'gap' | 'mistakes'>('all')
@@ -130,7 +105,8 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   // Zapamćenom igraču partije se dohvaćaju same, jednom po otvaranju stranice.
   useEffect(() => {
     const player = loadPlayer()
-    if (!player || opened.auto || opened.pgn || window.claude) return
+    // Vlastite partije dohvaća praćenje u pozadini.
+    if (!player || isMe(readMe(localStorage), player.user) || opened.auto || opened.pgn || window.claude) return
     opened.auto = true
     void Promise.resolve().then(() => download(player.site, player.user))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -141,22 +117,18 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   async function run(list: GameReport[]) {
     setBusy(true)
     stop.current = false
-    let all = load()
+    // Ručna analiza ima prednost pred onom u pozadini.
+    stopReview()
     let count = 0
     try {
+      while (isReviewing()) await new Promise((r) => setTimeout(r, 50))
       for (const [i, report] of list.entries()) {
         const result = await findMistakes(report, (text) => setStatus(`Partija ${i + 1}/${list.length}, ${text}`), () => stop.current, user.trim().toLowerCase())
         if (!result) break
-        const { found, stat } = result
-        count += found.length
-        remember(report.id, found)
-        setMistakes((old) => ({ ...old, [report.id]: found }))
-        const kept = [stat, ...readStats(localStorage).filter((g) => g.id !== stat.id)].slice(0, 300)
-        setStats(kept)
-        localStorage.setItem(statsKey, JSON.stringify(kept))
-        const old = all
-        all = [...found, ...old.filter((p) => !found.some((f) => f.fen === p.fen))].slice(0, 200)
-        localStorage.setItem(puzzlesKey, JSON.stringify(all))
+        count += result.found.length
+        saveReview(result)
+        setMistakes((old) => ({ ...old, [report.id]: result.found }))
+        setStats(readStats(localStorage))
       }
       setStatus(`Pronađenih pogrešaka: ${count}. Možeš ih vježbati u kartici Zadaci.`)
     } catch {
@@ -165,6 +137,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     setBusy(false)
   }
 
+  const [me, setMe] = useState(() => readMe(localStorage))
   const [reviewed, setReviewed] = useState(readReviewed)
   const [openedAt] = useState(() => Date.now())
   const counted = useMemo(() => applyGames(cards, reports, repertoires, reviewed, openedAt), [cards, reports, repertoires, reviewed, openedAt])
@@ -197,8 +170,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     })().catch(() => { /* bez enginea ostaje poredak po broju */ })
     return () => { alive = false }
   }, [mine, theirs])
-  const analysed = useMemo(() => new Set(stats.filter((g) => g.v === version).map((g) => g.id)), [stats])
-  const waiting = reports.filter((r) => !analysed.has(r.id)).slice(0, 20)
+  const waiting = useMemo(() => unseen(reports, stats).slice(0, 20), [reports, stats])
   const shown = reports.filter((r) => filter === 'all' || (filter === 'mistakes' ? mistakes[r.id]?.length : r.kind === filter))
   const account = readAccount()
   const habit = ({ report: r, count }: { report: GameReport; count: number }) => {
@@ -218,9 +190,9 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   const main = ranked[0]
   const count = mine.length
   useEffect(() => {
-    if (!reports.length) return
-    try { localStorage.setItem('linija:deviations', String(count)) } catch { /* samo prikaz na početnoj */ }
-  }, [reports, count])
+    if (!reports.length || !isMe(readMe(localStorage), user)) return
+    try { localStorage.setItem(deviationsKey, String(count)) } catch { /* samo prikaz na početnoj */ }
+  }, [reports, count, user])
 
   return (
     <section className="variation-panel" aria-label="Partije">
@@ -245,6 +217,9 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
             <button type="button" key={site} disabled={busy} onClick={() => download(site, user)}>Dohvati s {site === 'Lichess' ? 'Lichessa' : 'Chess.coma'}</button>
           ))}
         </div>
+      )}
+      {pgn && user.trim() && !window.claude && (
+        <label className="check"><input type="checkbox" checked={isMe(me, user)} onChange={(e) => { const next = saveMe(localStorage, user, e.target.checked); setMe(next); if (e.target.checked) onTrack() }} />Ovo je moje ime: nove partije dohvati i analiziraj same</label>
       )}
       <label className="file-button">Učitaj PGN datoteku<input type="file" accept=".pgn,.txt" onChange={async (e) => show((await e.target.files?.[0]?.text()) ?? '', user)} /></label>
       </div></details>
@@ -275,6 +250,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
             : r.kind === 'gap' ? `Rupa: nemaš odgovor na ${r.played}`
             : !r.path.length ? 'U repertoaru još nema linije za ovu partiju.'
             : `Priprema završava nakon ${Math.ceil(r.path.length / 2)}. poteza`}{r.path.length > 0 && <small> ({r.bookName})</small>}</p>
+          <button type="button" className="wanted" onClick={() => onReview(r)}>Pregled partije</button>{' '}
           <button type="button" onClick={() => onOpen(r.color, r.path, r.book)}>Otvori poziciju</button>{' '}
           <button type="button" disabled={busy} onClick={() => run([r])}>Nađi pogreške</button>
           {mistakes[r.id] && (mistakes[r.id].length ? (

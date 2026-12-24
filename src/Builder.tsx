@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Chess } from 'chess.js'
 import { analyse } from './engine'
 import { candidates, reason, suggest, type Sort } from './candidates'
-import { croatian } from './croatian'
+import { croatian, plural } from './croatian'
 import { games, percent, type Result, type Stats } from './explorer.ts'
 
 const known = new Map<string, Record<string, number>>()
@@ -33,14 +33,14 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 }
 
 type Props = {
-  fen: string; side: 'w' | 'b'; covered: string[]; answered: string[]; finished: string[]; names: Record<string, string>
+  fen: string; side: 'w' | 'b'; covered: string[]; answered: string[]; finished: string[]; costs: Record<string, number>; names: Record<string, string>
   stats?: Stats; masters?: Stats; peers: boolean; active: boolean; onPlay: (san: string) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ fen, side, covered, answered, finished, names, stats, masters, peers, active, onPlay }: Props) {
+export default function Builder({ fen, side, covered, answered, finished, costs, names, stats, masters, peers, active, onPlay }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -80,7 +80,7 @@ export default function Builder({ fen, side, covered, answered, finished, names,
         return (
           <button type="button" className="candidate" key={r.san} data-mine={r.mine || undefined} onClick={() => onPlay(r.san)}
             title={r.mine ? 'Već je u repertoaru, otvori ga' : 'Dodaj u repertoar'}>
-            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Prijedlog</em>}</b><small>{names[r.san] || croatian(r.name)}{few && ' (malo partija)'}</small></span>
+            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Prijedlog</em>}</b><small>{names[r.san] || croatian(r.name)}{few && ' (malo partija)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'novi potez', 'nova poteza', 'novih poteza')}</i>}</small></span>
             <span className="masters">{share(r.masters)}</span>
             {peers && <span>{share(r.share)}</span>}
             <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : Math.abs(cp) >= 10000 ? 'mat' : Math.abs(cp) < 5 ? '0,0' : `${cp > 0 ? '+' : '−'}${Math.abs(cp / 100).toFixed(1).replace('.', ',')}`}</span>
@@ -94,6 +94,7 @@ export default function Builder({ fen, side, covered, answered, finished, names,
       {!rows.length && (over || problem) && <p>{over ? 'Partija je gotova.' : problem}</p>}
       {rows.length > 0 && problem && <p>{problem}</p>}
       {why && <p className="why">{reason(fen, why, rows)}</p>}
+      {Object.keys(costs).length > 0 && <p className="saved">Broj novih poteza je procjena: koliko bi ih otprilike trebao naučiti do svojeg cilja ako odabereš taj potez.</p>}
       {best && <div className="dock"><button type="button" className="primary" onClick={() => onPlay(best.san)}>Dodaj {best.san} u repertoar</button></div>}
     </section>
   )

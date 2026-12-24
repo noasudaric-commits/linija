@@ -1,3 +1,4 @@
+import type { Variations } from './variations.ts'
 import type { Repertoire, RepertoireSide, RepertoireWorkspace } from './repertoireStorage.ts'
 
 // Aktivni repertoar svake boje živi u `repertoires`, ostali čekaju u `others`. Tako stare kopije i starije verzije i dalje rade.
@@ -37,4 +38,13 @@ export function renameRepertoire(ws: RepertoireWorkspace, side: RepertoireSide, 
 export function removeRepertoire(ws: RepertoireWorkspace, side: RepertoireSide): RepertoireWorkspace {
   const next = repertoiresOf(ws, side).slice(1).at(-1)
   return next ? activate(ws, next, (ws.others ?? []).filter((o) => o !== next)) : ws
+}
+
+/** Gotov repertoar uvijek dolazi zasebno. Samo ako je otvoreni posve prazan, puni se on. */
+export function addStarter(ws: RepertoireWorkspace, side: RepertoireSide, name: string, variations: Variations): RepertoireWorkspace {
+  const taken = repertoiresOf(ws, side).map((r) => r.name)
+  const free = taken.includes(name) ? `${name} (${taken.filter((n) => n.startsWith(name)).length + 1})` : name
+  const empty = !Object.keys(ws.repertoires[side].variations).length
+  const next = empty ? renameRepertoire(ws, side, free) : addRepertoire(ws, side, free)
+  return { ...next, activeSide: side, repertoires: { ...next.repertoires, [side]: { ...next.repertoires[side], history: [], variations } } }
 }

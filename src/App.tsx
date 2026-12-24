@@ -12,6 +12,8 @@ import { analyse, stopLive, type Evaluation } from './engine'
 import { startDrag, wasDropped } from './drag'
 import { addLines, pickReply, starterLines } from './train'
 import { statsKey } from './insights.ts'
+import { readMe } from './me.ts'
+import { isReviewing, reviewMine, stopReview } from './review'
 import { readRetries, retryKey, schedule } from './personal'
 import { lessonKey } from './lesson'
 import PuzzlePanel from './PuzzlePanel'
@@ -19,12 +21,16 @@ import { nextScore, readScore, scoreKey } from './puzzles'
 import CalcPanel from './CalcPanel'
 import { after, type Calc } from './calc.ts'
 import type { Model } from './models.ts'
+import GameReview from './GameReview.tsx'
+import { labels, reviewOf } from './gamereview.ts'
 import About from './About'
 import { keepStorage } from './offline.ts'
 import { backupKey } from './backup'
 import Study from './Study'
 import Library from './Library.tsx'
-import { repertoiresOf, selectRepertoire } from './library.ts'
+import { addStarter as addReady, repertoiresOf, selectRepertoire } from './library.ts'
+import Starters from './Starters.tsx'
+import type { Starter } from './starters.ts'
 import { saveFile } from './download'
 import Arrows from './Arrows'
 import { cardsKey, dailyKey, dueCount, limitKey, limits, parseCards, quota, readCards, readDaily, readLimit, record, rescueCopy, type Cards } from './schedule'
@@ -87,7 +93,7 @@ export default function App() {
   const [{ workspace, canSave }, setWorkspace] = useState(loadWorkspace)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
   const [selected, setSelected] = useState<Square | null>(null)
-  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'train' | 'play' | 'home'>(() => ({ '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
+  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'home'>(() => ({ '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
   const [look, setLook] = useState<{ set: string; board: string; theme?: string }>(() => {
     try { return JSON.parse(localStorage.getItem('linija:look') ?? '') } catch { return { set: 'linija', board: 'gray' } }
   })
@@ -101,6 +107,10 @@ export default function App() {
   const [wanted, setWanted] = useState('')
   const [checking, setChecking] = useState(false)
   const latestPuzzle = useRef<Puzzle | null>(null)
+  const [review, setReview] = useState<{ report: GameReport; ply: number } | null>(null)
+  const [, setReviewReady] = useState(0)
+  const [tracking, setTracking] = useState('')
+  const [fresh, setFresh] = useState(0)
   const [calc, setCalc] = useState<Calc | null>(null)
   if (calc && tab !== 'puzzle') setCalc(null)
   const [model, setModel] = useState<Model | null>(null)
@@ -134,7 +144,7 @@ export default function App() {
   const [puzzleStart, setPuzzleStart] = useState<Puzzle | null>(null)
   const [puzzleFailed, setPuzzleFailed] = useState(false)
   const [score, setScore] = useState(() => readScore(localStorage))
-  const base = model && tab === 'model' ? model.side : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
+  const base = review && tab === 'review' ? review.report.color : model && tab === 'model' ? model.side : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
   const side: RepertoireSide = flipped ? (base === 'w' ? 'b' : 'w') : base
   const files = side === 'w' ? 'abcdefgh' : 'hgfedcba'
   const ranks = side === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
@@ -144,13 +154,14 @@ export default function App() {
   const playing = tab === 'play'
   const drillPath = drill.side === activeSide && (playing || hasPath(variations, drill.path)) ? drill.path : []
   const drillNode = playing ? {} : continuations(variations, drillPath)
-  if (!puzzle && !calc) for (const san of tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? history) game.move(san)
+  if (!puzzle && !calc) for (const san of tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? history) game.move(san)
   const fen = game.fen()
   // Računanje: ploča stoji nekoliko poteza ranije, a potezi do zadatka crtaju se kao numerirane strelice.
   const trail = !calc && puzzle?.best && puzzle.trail && solution !== puzzle.fen ? puzzle.trail.slice(-still || Infinity) : []
   const view = calc ? after(calc.fen, calc.step === 'review' ? calc.line.slice(0, calc.shown) : []) : trail.length ? new Chess(trail[0].fen) : game
   const blind = trail.length > 0 || calc !== null
   const last = blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
+  const reviewed = tab === 'review' && review ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
   const best = engineOn && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
@@ -196,6 +207,32 @@ export default function App() {
   const hasMoves = Object.keys(variations).length > 0
   useEffect(() => { if (hasMoves) void keepStorage() }, [hasMoves])
 
+  const booksNow = useRef(books)
+  useEffect(() => { booksNow.current = books }, [books])
+  const lastTrack = useRef(0)
+
+  /** Nove vlastite partije, u pozadini. Na mobitelu manje odjednom, da ne troši bateriju. */
+  async function track() {
+    if (window.claude || isReviewing() || !readMe(localStorage).length) return
+    lastTrack.current = Date.now()
+    try {
+      const count = await reviewMine(booksNow.current, matchMedia('(max-width: 699px), (pointer: coarse)').matches ? 3 : 10, setTracking, () => setFresh((n) => n + 1))
+      setTracking(count ? `Analizirano novih partija: ${count}.` : '')
+    } catch { setTracking('Nove partije trenutačno nisu dohvaćene.') }
+    setTimeout(() => { if (!isReviewing()) setTracking('') }, 8000)
+  }
+  const trackNow = useRef(track)
+  useEffect(() => { trackNow.current = track })
+  useEffect(() => {
+    // Početna provjera ide jednom; promjena vidljivosti pri učitavanju ne smije je pokrenuti drugi put.
+    lastTrack.current = Date.now()
+    const start = setTimeout(() => void trackNow.current(), 1500)
+    // Povratak na stranicu nakon odigrane partije: provjeri opet, ali ne češće od deset minuta.
+    const again = () => { if (document.visibilityState === 'visible' && Date.now() - lastTrack.current > 600_000) void trackNow.current() }
+    document.addEventListener('visibilitychange', again)
+    return () => { clearTimeout(start); document.removeEventListener('visibilitychange', again); stopReview() }
+  }, [])
+
   function saveCards(next: Cards) {
     setCards(next)
     try { localStorage.setItem(cardsKey, JSON.stringify(next)) } catch { /* trening radi i bez spremanja */ }
@@ -217,6 +254,13 @@ export default function App() {
       w: { ...w, variations: addLines(w.variations, starterLines.w) },
       b: { ...b, variations: addLines(b.variations, starterLines.b) },
     } })
+  }
+
+  function addReadyRepertoire(starter: Starter) {
+    updateWorkspace(addReady(workspace, starter.side, starter.name, addLines({}, starter.lines)))
+    setNote(`Dodan je repertoar „${starter.name}”.`)
+    setTab('rep')
+    setSub('moves')
   }
 
   function switchSide(side: RepertoireSide) {
@@ -336,7 +380,12 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (tab === 'home' || tab === 'puzzle' || tab === 'model' || training || playing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
+      if (tab === 'review' && review && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault()
+        setReview({ ...review, ply: Math.max(0, Math.min(review.report.moves.length, review.ply + (event.key === 'ArrowRight' ? 1 : -1))) })
+        return
+      }
+      if (tab === 'home' || tab === 'puzzle' || tab === 'model' || tab === 'review' || training || playing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
         event.preventDefault()
         undo()
@@ -483,7 +532,7 @@ export default function App() {
     }
     if (calc && calc.step !== 'pick' && calc.step !== 'line') return
     if (tab === 'model' && (!model || game.turn() !== model.side)) return
-    if (checking || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
+    if (tab === 'review' || checking || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
     if (square === selected) {
       setSelected(null)
       return
@@ -593,7 +642,7 @@ export default function App() {
       <nav className="tabs" aria-label="Glavni izbornik">
         <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setNote('') }}><Icon name="home" />Početna</button>
         <button type="button" aria-pressed={tab === 'rep' || tab === 'model'} onClick={() => { setTab('rep'); setPuzzle(null); setNote('') }}><Icon name="book" />Repertoar</button>
-        <button type="button" aria-pressed={tab === 'games'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Partije</button>
+        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Partije</button>
         <button type="button" aria-pressed={tab === 'puzzle'} onClick={() => { if (tab !== 'puzzle') { setPuzzle(null); setNote(''); setWanted('') } setTab('puzzle') }}><Icon name="puzzle" />Zadaci</button>
         <button type="button" aria-pressed={training} onClick={() => { setTab('train'); setPuzzle(null); setSelected(null); setNote(''); setStart([]); setDrill({ side: activeSide, path: [] }) }}><Icon name="target" />Trening</button>
         <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); setSelected(null); setNote(''); setDrill({ side: activeSide, path: history }) }}><Icon name="swords" />Igraj</button>
@@ -656,6 +705,7 @@ export default function App() {
           ...(calc?.step === 'line' || calc?.step === 'judge' ? after(calc.fen, calc.line).history({ verbose: true }).map((m, i) => ({ from: m.from, to: m.to, color: i % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })) : []),
           ...(calc?.review && calc.shown === 0 ? [{ ...after(calc.fen, []).move(calc.review.best), color: '#1f66e5' }] : []),
           ...(calc?.review?.missed && calc.shown === calc.review.missed.ply ? [{ ...after(calc.fen, calc.line.slice(0, calc.shown)).move(calc.review.missed.expected), color: '#c5281c' }] : []),
+          ...(reviewed?.best && !['best', 'great', 'brilliant', 'book'].includes(reviewed.label) ? [{ from: reviewed.best.slice(0, 2), to: reviewed.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...trail.map(({ move }, i) => ({ from: move.slice(0, 2), to: move.slice(2, 4), color: (trail.length - i) % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })),
           ...(shownPreview ? [...shownPreview.expected.map((san) => ({ san, color: '#1f66e5' })), { san: shownPreview.played, color: '#c5281c' }].flatMap(({ san, color }) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color }))) : []),
           ...(!calc && puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
@@ -686,6 +736,7 @@ export default function App() {
                     onPointerDown={(event) => { if (!blind && piece.color === game.turn()) startDrag(event, () => setSelected(square)) }}
                   />
                 )}
+                {reviewed && last?.to === square && <span className="badge" style={{ background: labels[reviewed.label][2] }} title={labels[reviewed.label][1]}>{labels[reviewed.label][0]}</span>}
                 {isLegal && !blind && <span className="move-dot" aria-hidden="true" />}
                 {row === 7 && <small className="file-label">{files[col]}</small>}
                 {col === 0 && <small className="rank-label">{rank}</small>}
@@ -714,7 +765,7 @@ export default function App() {
       </div>
       <div className="panel">
       {tab === 'home' && (
-        <Home books={books} onSelect={(color, book, path) => { setTab('rep'); setSub('moves'); setSelected(null); setNote(''); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
+        <Home key={fresh} books={books} onSelect={(color, book, path) => { setTab('rep'); setSub('moves'); setSelected(null); setNote(''); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
           repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setSub('tools') }}
           onGames={() => setTab('games')}
           onLesson={() => { setPuzzle(null); setNote(''); setWanted('lesson'); setTab('puzzle') }}
@@ -724,8 +775,9 @@ export default function App() {
             updateWorkspace({ ...workspace, activeSide: color })
           }} />
       )}
+      {tracking && <div className="tracking" role="status"><span>{tracking}</span>{isReviewing() && <button type="button" className="quiet" onClick={stopReview}>Zaustavi</button>}</div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{{ puzzle: calc ? 'Potpuni izračun' : 'Zadaci', model: 'Uzorna partija', games: 'Partije' }[tab as string] ?? (repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && croatian(game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '')) || (training ? 'Trening' : playing ? 'Igra protiv računala' : 'Početna pozicija'))}</h2>
+        <h2>{{ puzzle: calc ? 'Potpuni izračun' : 'Zadaci', model: 'Uzorna partija', review: 'Pregled partije', games: 'Partije' }[tab as string] ?? (repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && croatian(game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '')) || (training ? 'Trening' : playing ? 'Igra protiv računala' : 'Početna pozicija'))}</h2>
         {tab !== 'games' && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'Bijeli na potezu' : 'Crni na potezu'}</p>}
         {note && <p role="status" data-tone={note.startsWith('Nije') ? 'bad' : note.startsWith('Točno') ? 'good' : undefined}>{note}</p>}
       </header>}
@@ -740,6 +792,8 @@ export default function App() {
       )}
       {tab === 'games' && (
         <Games
+          key={fresh} onTrack={() => void track()}
+          onReview={(report) => { setPreview(null); setPuzzle(null); setNote(''); setReview({ report, ply: 0 }); setTab('review') }}
           repertoires={books}
           preview={preview} onPreview={setPreview} cards={cards} onCards={saveCards}
           onPractice={(source) => { setPuzzle(null); setNote(''); setWanted(source); setTab('puzzle') }}
@@ -755,6 +809,10 @@ export default function App() {
         />
       )}
       {tab === 'puzzle' && calc && <CalcPanel calc={calc} onChange={(next) => { setSelected(null); setCalc(next) }} onClose={() => { setCalc(null); setSelected(null); setNote('') }} />}
+      {tab === 'review' && review && (
+        <GameReview key={review.report.id} report={review.report} ply={review.ply} onPly={(ply) => setReview({ ...review, ply })} onReady={() => setReviewReady((n) => n + 1)}
+          onRetry={(p) => { setWanted('own'); openPuzzle(p) }} onClose={() => { setNote(''); setTab('games') }} />
+      )}
       {tab === 'model' && model && (
         <section className="variation-panel" aria-label="Uzorna partija">
           <p>{model.title}</p>
@@ -857,9 +915,9 @@ export default function App() {
           onTrain={(path) => { setTab('train'); setSelected(null); setNote(''); setStart(path); setDrill({ side: activeSide, path }) }}
         />
         <div className="tool" data-pane={Object.keys(variations).length ? 'tools' : 'moves'}>
-          <h3>Početne linije</h3>
-          <p>{Object.keys(variations).length ? 'Dodaje gotove linije za obje boje. Tvoji potezi ostaju.' : 'Kreni jednim klikom ili odaberi prvi potez iz popisa.'}</p>
-          <button type="button" onClick={() => { addStarter(); setNote('Dodane su početne linije za bijele i crne.') }}>Dodaj početne linije</button>
+          <h3>Gotovi repertoari za {activeSide === 'w' ? 'bijelog' : 'crnog'}</h3>
+          <p>Odgovori na najčešće poteze iz majstorskih partija, provjereni Stockfishom. Dodaje se kao zaseban repertoar i možeš ga mijenjati.</p>
+          <Starters side={activeSide} onAdd={addReadyRepertoire} />
         </div>
         <div className="tool" data-pane="tools">
           <h3>Sigurnosna kopija</h3>
