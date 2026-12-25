@@ -144,7 +144,7 @@ export default function Explorer({ onPeek, active, history, variations, side, co
       <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
-    <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
+    <Coverage on={fen} onPeek={onPeek} variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
       onGoal={(next) => { setGoal(next); try { localStorage.setItem(goalKey, String(next)) } catch { /* vrijedi do osvježavanja */ } }} />
     <details open>
       <summary>Statistics for the whole repertoire</summary>

@@ -1,12 +1,13 @@
 import { Chess } from 'chess.js'
 import { analyse } from './engine'
+import { mated } from './score.ts'
 
 /** Uspoređuje odigrani potez s potezom iz repertoara. */
 export async function judge(fen: string, played: string, expected: string) {
   const after = async (san: string) => {
     const game = new Chess(fen)
     game.move(san)
-    if (game.isGameOver()) return { cp: game.isCheckmate() ? -10000 : 0, reply: '' }
+    if (game.isGameOver()) return { cp: game.isCheckmate() ? -mated : 0, reply: '' }
     const { cp, best } = await analyse(game.fen(), 12)
     const reply = game.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] }).san
     return { cp, reply }

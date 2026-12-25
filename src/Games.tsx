@@ -1,3 +1,4 @@
+import { peekable, start, type Peek } from './peek.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { summarize } from './summary'
 import { percent } from './explorer'
@@ -31,6 +32,7 @@ function loadPlayer(): Player | null {
 
 
 type Props = {
+  on: string; onPeek: (peek: Peek | null) => void
   repertoires: Record<RepertoireSide, Parked[]>
   onOpen: (side: RepertoireSide, path: string[], book: number) => void
   onPuzzle: (puzzle: Puzzle) => void
@@ -45,7 +47,7 @@ type Props = {
   onReview: (report: GameReport) => void
 }
 
-export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice, onTrack, onAccounts, onReview }: Props) {
+export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice, onTrack, onAccounts, onReview, on, onPeek }: Props) {
   const [user, setUser] = useState(() => opened.user || (loadPlayer()?.user ?? ''))
   const [pgn, setPgn] = useState(opened.pgn)
   const [busy, setBusy] = useState(false)
@@ -165,7 +167,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     const chosen = preview !== null && id === idOf(preview)
     return (
       <div className="habit" key={id} data-chosen={chosen || undefined}>
-        <button type="button" aria-pressed={chosen} onClick={() => onPreview(chosen ? null : r)}>
+        <button type="button" aria-pressed={chosen} {...peekable(() => onPeek({ on, from: start, line: [...r.path, ...r.played ? [r.played] : []] }), () => onPeek(null))} onClick={() => onPreview(chosen ? null : r)}>
           <span className="san"><b>{moveText([...r.path, r.played ?? ''])}</b><small>{r.kind === 'you' ? `You left your repertoire, which says ${r.expected.join(' / ')}` : 'Your opponent surprised you, you have no answer'}</small></span>
           <span>{plural(count, 'time', 'times')}{costs[id] >= 10 && <em>−{(costs[id] / 100).toFixed(1)}</em>}</span>
         </button>

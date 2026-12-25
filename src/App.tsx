@@ -28,6 +28,8 @@ import { nextScore, readScore, scoreKey } from './puzzles'
 import { after, type Peek } from './peek.ts'
 import LineMoves from './LineMoves.tsx'
 import Badge from './Badge.tsx'
+import ScorePill from './ScorePill.tsx'
+import { showScore } from './score.ts'
 import type { Model } from './models.ts'
 import GameReview from './GameReview.tsx'
 import { labels, reviewOf } from './gamereview.ts'
@@ -197,7 +199,7 @@ export default function App() {
 
   const opponentTurn = (training || playing) && game.turn() !== activeSide
   /** Ploča samo prikazuje poziciju: figure se ne dižu i klik ne radi ništa. */
-  const locked = tab === 'home' || tab === 'games' || tab === 'review' || choosing || (tab === 'rep' && !repOpen) || checking || punished || opponentTurn
+  const locked = tab === 'home' || tab === 'games' || choosing || (tab === 'rep' && !repOpen) || checking || punished || opponentTurn
     || (tab === 'model' && (!model || game.turn() !== model.side))
     || (puzzle ? !puzzle.best : tab === 'puzzle')
 
@@ -749,6 +751,12 @@ export default function App() {
         setNote(puzzle.played ? `Correct! In the game you played ${puzzle.played}.` : 'Correct! Puzzle solved.')
         return
       }
+      if (tab === 'review' && review) {
+        // Potez iz partije samo ide dalje; svaki drugi otvara probnu liniju, a partija ostaje kakva jest.
+        setSelected(null)
+        if (!review.extra?.length && review.report.moves[review.ply] === move.san) return stepReview(1)
+        return setReview({ ...review, extra: [...review.extra ?? [], move.san] })
+      }
       if (freeing) return changeFree({ ...free, path: [...free.path.slice(0, free.at), move.san], at: free.at + 1 })
       if (playing) {
         setSelected(null)
@@ -803,7 +811,7 @@ export default function App() {
       <nav className="tabs" aria-label="Main menu">
         <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setNote('') }}><Icon name="home" />Home</button>
         <button type="button" aria-pressed={tab === 'rep' || tab === 'model'} onClick={() => { setTab('rep'); setRepOpen(false); setMaking(null); setPuzzle(null); setSelected(null); setNote('') }}><Icon name="book" />Repertoire</button>
-        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Games</button>
+        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Game Review</button>
         <PuzzleMenu open={tab === 'puzzle'} mode={mode} onMode={openMode} />
         <button type="button" aria-pressed={tab === 'train'} onClick={() => { setTab('train'); setTrainOpen(false); setPuzzle(null); setSelected(null); setSlip(null); setNote('') }}><Icon name="target" />Training</button>
         <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); newGame(activeSide) }}><Icon name="swords" />Play</button>
@@ -834,7 +842,7 @@ export default function App() {
       {engineOn && !placing && !training && !playing && !puzzle?.best && (
         <div className="eval">
           <span style={{ width: `${50 + Math.max(-50, Math.min(50, whiteCp / 12))}%` }} />
-          <b>{best ? `${Math.abs(whiteCp) >= 10000 ? 'mate' : (whiteCp / 100).toFixed(1)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
+          <b>{best ? `${showScore(whiteCp)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
         </div>
       )}
       <div className="board-card">
@@ -932,21 +940,21 @@ export default function App() {
       {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
       {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>Training</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
+        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game Review', games: 'Game Review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
         {tab !== 'games' && !choosing && !placing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
         {!note && teach && <p role="status">New move: play {teach}. The arrow shows it.</p>}
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
-      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} />}
+      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} />}
       {engineOn && !placing && !training && !playing && !puzzle?.best && best && (
         <ol className="lines">
           {best.lines.map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
-            return <li key={line.pv[0]}><b>{Math.abs(cp) >= 10000 ? 'mate' : `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${Math.abs(cp / 100).toFixed(1)}`}</b><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={playLine} /></li>
+            return <li key={line.pv[0]}><ScorePill cp={cp} /><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={playLine} /></li>
           })}
         </ol>
       )}
-      {freeing && !placing && <MoveText path={free.path} at={free.at} black={free.fen.split(' ')[1] === 'b' ? 1 : 0} onOpen={(path) => stepFree(path.length)} />}
+      {freeing && !placing && <MoveText path={free.path} at={free.at} black={free.fen.split(' ')[1] === 'b' ? 1 : 0} onOpen={(path) => stepFree(path.length)} on={fen} from={free.fen} onPeek={setPeek} />}
       {freeing && <FreeBoard game={game} setup={placing} onSetup={(next) => { setSelected(null); setSetup(next) }}
         onPlay={(from) => { setSetup(null); changeFree(newFree(from)) }}
         onNew={async () => {
@@ -955,7 +963,7 @@ export default function App() {
         }} />}
       {tab === 'games' && (
         <Games
-          key={fresh} onTrack={() => void track()} onAccounts={() => { setMe(readMe(localStorage)); setFresh((n) => n + 1) }}
+          key={fresh} on={fen} onPeek={setPeek} onTrack={() => void track()} onAccounts={() => { setMe(readMe(localStorage)); setFresh((n) => n + 1) }}
           onReview={(report) => { setPreview(null); setPuzzle(null); setNote(''); setReview({ report, ply: 0 }); setTab('review') }}
           repertoires={books}
           preview={preview} onPreview={setPreview} cards={cards} onCards={saveCards}
@@ -1055,7 +1063,7 @@ export default function App() {
         </section>
       )}
       {tab === 'rep' && !repOpen && making === 'guide' && <section className="variation-panel" aria-label="Choose an opening"><Guide side={activeSide} onStart={startLesson} onGames={(color) => { switchSide(color); setMaking('games') }} onOwn={(color) => { switchSide(color); setMaking(null) }} onCancel={() => setMaking(null)} /></section>}
-      {tab === 'rep' && !repOpen && making === 'games' && <FromGames side={activeSide} onSide={switchSide} onAccounts={() => setMe(readMe(localStorage))} onCancel={() => setMaking(null)}
+      {tab === 'rep' && !repOpen && making === 'games' && <FromGames on={fen} onPeek={setPeek} side={activeSide} onSide={switchSide} onAccounts={() => setMe(readMe(localStorage))} onCancel={() => setMaking(null)}
         onAdd={(lines) => { updateWorkspace(addReady(workspace, activeSide, 'From my games', addLines({}, lines))); openRepertoire() }} />}
       {tab === 'rep' && !repOpen && !making && <>
         <Library key={activeSide} onGuide={() => setMaking('guide')} onGames={() => setMaking('games')} workspace={workspace} cards={cards} now={openedAt} onSide={switchSide}

@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js'
 import { epd } from './explorer.ts'
+import { isMate } from './score.ts'
 import { openings } from './openings.ts'
 import { isEndgame, isFreeCapture, isSacrifice } from './brilliant.ts'
 
@@ -8,16 +9,15 @@ export type Label = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'boo
 export type Look = { cp: number; best: string; pv: string[]; second?: number }
 export type Row = { san: string; label: Label; before: number; after: number; accuracy: number; best: string; white: number }
 
-/** Naziv, boja za polja i brojke, te gornja i donja boja pločice; crteži su u Badge.tsx. */
-export const labels: Record<Label, [string, string, string, string]> = {
-  brilliant: ['Brilliant', '#27bddb', '#4be3f2', '#0a96c8'], great: ['Great', '#5484f5', '#6f9bff', '#2c57d8'], best: ['Best', '#9277f5', '#a78bff', '#6a45e0'],
-  excellent: ['Excellent', '#6a9dc4', '#7fb0d6', '#3f739c'], good: ['Good', '#8597a6', '#93a6b6', '#5d7182'], book: ['Book', '#b18a68', '#c39a76', '#8a6343'],
-  inaccuracy: ['Inaccuracy', '#eaa92f', '#fbbd42', '#cb820f'], mistake: ['Mistake', '#ee7d3c', '#ff9d5c', '#d9601c'], miss: ['Miss', '#ee6089', '#ff86a8', '#d43f6d'], blunder: ['Blunder', '#e8493f', '#ff6d63', '#c42a27'],
+/** Naziv i boja oznake. Zelena je samo ovdje, kao na Chess.comu; ostatak sučelja je nema. Crteži su u Badge.tsx. */
+export const labels: Record<Label, [string, string]> = {
+  brilliant: ['Brilliant', '#1fb4d2'], great: ['Great', '#4a7cf0'], best: ['Best', '#6fae45'], excellent: ['Excellent', '#86b85c'], good: ['Good', '#80998a'],
+  book: ['Book', '#a98363'], inaccuracy: ['Inaccuracy', '#e8a62c'], mistake: ['Mistake', '#e87a38'], miss: ['Miss', '#d9707c'], blunder: ['Blunder', '#d9403a'],
 }
 
 /** Očekivani bodovi od 0 do 1 po Lichessovoj formuli; mat je siguran ishod. */
 export function expected(cp: number): number {
-  if (Math.abs(cp) >= 10000) return cp > 0 ? 1 : 0
+  if (isMate(cp)) return cp > 0 ? 1 : 0
   return 0.5 + 0.5 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1)
 }
 
@@ -88,7 +88,7 @@ export function reviewRows(moves: string[], looks: Look[]): Row[] {
     const moment: Moment = { fen: fens[i], san: move.san, best: isBest, loss, before, after, second }
     const earlier = i > 0 ? 1 - rows[i - 1].before : undefined
     let label = byLoss(loss)
-    if (i < book && loss < 0.1 && Math.abs(now.cp) < 10000) label = 'book'
+    if (i < book && loss < 0.1 && !isMate(now.cp)) label = 'book'
     else if (isBrilliant(moment)) label = 'brilliant'
     else if (!recapture && isGreat(moment, earlier)) label = 'great'
     else if (loss >= 0.1 && slip >= 0.1 && before >= winning && (earlier ?? 1) < winning && after >= losing) label = 'miss'

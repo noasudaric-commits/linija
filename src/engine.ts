@@ -1,3 +1,5 @@
+import { fromMate, mated } from './score.ts'
+
 export type Line = { cp: number; pv: string[] }
 export type Evaluation = { cp: number; best: string; lines: Line[]; depth: number; name: string }
 
@@ -56,7 +58,7 @@ export function analyse(fen: string, depth = 12, count = 1, skill = 20, onInfo?:
           const value = Number(info[4])
           const index = Number(info[2] ?? 1) - 1
           reached = Number(info[1])
-          lines[index] = { cp: info[3] === 'cp' ? value : Math.sign(value) * 10000, pv: info[5].split(' ') }
+          lines[index] = { cp: info[3] === 'cp' ? value : value ? fromMate(value) : -mated, pv: info[5].split(' ') }
           if (index === count - 1 && reached >= 6) onInfo?.(result(lines[0].pv[0]))
         }
         if (text.startsWith('bestmove')) {

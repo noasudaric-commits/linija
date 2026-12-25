@@ -50,7 +50,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
       <div data-pane="lines">
       <Models fen={at(history)} side={side} onModel={onModel}
         onNote={(text) => onChange({ ...repertoire, notes: { ...notes, [key]: [notes[key], text].filter(Boolean).join('\n') } })} />
-      <Lines variations={repertoire.variations} onOpen={(path) => onChange({ ...repertoire, history: path })} />
+      <Lines on={at(history)} onPeek={onPeek} variations={repertoire.variations} onOpen={(path) => onChange({ ...repertoire, history: path })} />
       </div>
       <textarea data-pane="moves" aria-label="Note" placeholder="Note on this position (idea, plan, trap)" rows={3}
         value={notes[key] ?? ''} onChange={(e) => onChange({ ...repertoire, notes: { ...notes, [key]: e.target.value } })} />
@@ -90,7 +90,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
       <div className="tool" data-pane="tools">
         <h3>Check this repertoire</h3>
         <p>Finds lines without your answer and strong opponent moves you have not covered.</p>
-      <Gaps variations={repertoire.variations} side={side} onOpen={(path) => onChange({ ...repertoire, history: path })} />
+      <Gaps on={at(history)} onPeek={onPeek} variations={repertoire.variations} side={side} onOpen={(path) => onChange({ ...repertoire, history: path })} />
       </div>
     </>
   )

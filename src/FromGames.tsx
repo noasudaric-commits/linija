@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Accounts from './Accounts.tsx'
+import { peekable, start, type Peek } from './peek.ts'
 import { percent } from './explorer.ts'
 import { downloadGames, reviewGames, type GameReport, type Site } from './games.ts'
 import { moveText } from './lines.ts'
@@ -16,10 +17,10 @@ const none = (side: Side) => [{ name: '', side, repertoire: { history: [], varia
 /** Potez koji gubi barem pješaka ne predlaže se kao dio repertoara. */
 const bad = 100
 
-type Props = { side: Side; onSide: (side: Side) => void; onAdd: (lines: string[]) => void; onAccounts: () => void; onCancel: () => void }
+type Props = { on: string; onPeek: (peek: Peek | null) => void;  side: Side; onSide: (side: Side) => void; onAdd: (lines: string[]) => void; onAccounts: () => void; onCancel: () => void }
 
 /** Repertoar iz vlastitih partija: samo prijedlog, sprema se tek potvrdom i uvijek kao zaseban repertoar. */
-export default function FromGames({ side, onSide, onAdd, onAccounts, onCancel }: Props) {
+export default function FromGames({ side, onSide, onAdd, onAccounts, onCancel, on: board, onPeek }: Props) {
   const [me, setMe] = useState(() => readMe(localStorage))
   const [reports, setReports] = useState<GameReport[]>([])
   const [status, setStatus] = useState('')
@@ -97,7 +98,7 @@ export default function FromGames({ side, onSide, onAdd, onAccounts, onCancel }:
         {lines.map(({ path, n, score, name }) => {
           const at = mistake(path)
           return (
-            <label className="pick" key={path.join(' ')}>
+            <label className="pick" {...peekable(() => onPeek({ on: board, from: start, line: path }), () => onPeek(null))} key={path.join(' ')}>
               <input type="checkbox" checked={on(path)} onChange={(e) => setPicked({ ...picked, [path.join(' ')]: e.target.checked })} />
               <span className="san"><b>{name}</b><small>{moveText(path)}</small>{at >= 0 && <small className="bad">{Math.floor(at / 2) + 1}{at % 2 ? '…' : '.'}{path[at]} loses about {(losses[path.slice(0, at + 1).join(' ')] / 100).toFixed(1)} pawns</small>}</span>
               <span className="san"><small>{plural(n, 'game', 'games')}</small><small>{percent(score, 1)}% score</small></span>

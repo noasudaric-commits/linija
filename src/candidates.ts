@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { epd, games, type Stats } from './explorer.ts'
 import { openings } from './openings.ts'
+import { isMate } from './score.ts'
 
 export type Row = { san: string; name: string; mine: boolean; masters?: number; n?: number; share?: number; score?: number; result?: { white: number; draws: number; black: number }; cp?: number }
 export type Sort = 'popular' | 'masters' | 'eval' | 'score'
@@ -97,7 +98,7 @@ export function reason(fen: string, row: Row, rows: Row[]): string {
   const top = Math.max(...rows.map((r) => r.cp ?? -Infinity))
   const parts = [
     idea(fen, row.san),
-    row.cp === undefined ? '' : row.cp >= top - 5 ? 'it is Stockfish’s top choice' : `it is ${((top - row.cp) / 100).toFixed(1)} behind Stockfish’s top choice`,
+    row.cp === undefined ? '' : row.cp >= top - (isMate(top) ? 0 : 5) ? 'it is Stockfish’s top choice' : isMate(row.cp) ? row.cp > 0 ? 'it also forces mate, but more slowly' : 'it allows a forced mate' : isMate(top) ? 'it misses a forced mate' : `it is ${((top - row.cp) / 100).toFixed(1)} behind Stockfish’s top choice`,
     row.share ? `it is played in ${Math.round(row.share * 100)}% of games` : '',
     row.score !== undefined && (row.n ?? 0) >= 100 ? `it scores ${Math.round(row.score * 100)}%` : '',
   ].filter(Boolean)

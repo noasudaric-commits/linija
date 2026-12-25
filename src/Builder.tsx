@@ -3,6 +3,8 @@ import { Chess } from 'chess.js'
 import { analyse } from './engine'
 import { candidates, expected, explain, reason, suggest, type Sort } from './candidates'
 import { peekable, type Peek } from './peek.ts'
+import { beforeMove, fromMate, isMate, showScore } from './score.ts'
+import ScorePill from './ScorePill.tsx'
 import { plural } from './plural.ts'
 import { games, percent, type Result, type Stats } from './explorer.ts'
 
@@ -30,7 +32,7 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
     if (san in evals) continue
     const game = new Chess(fen)
     game.move(san)
-    add({ [san]: game.isCheckmate() ? 10000 : game.isGameOver() ? 0 : -(await analyse(game.fen(), 13)).cp })
+    add({ [san]: game.isCheckmate() ? fromMate(1) : game.isGameOver() ? 0 : beforeMove((await analyse(game.fen(), 13)).cp) })
   }
 }
 
@@ -88,7 +90,7 @@ export default function Builder({ fen, family, side, covered, band, costs, names
             <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{short(names[r.san] || r.name)}{few && ' (few games)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
             <span className="masters">{share(r.masters)}</span>
             {peers && <span>{share(r.share)}</span>}
-            <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : Math.abs(cp) >= 10000 ? 'mate' : Math.abs(cp) < 5 ? '0.0' : `${cp > 0 ? '+' : '−'}${Math.abs(cp / 100).toFixed(1)}`}</span>
+            <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : isMate(cp) ? <ScorePill cp={cp} /> : showScore(cp)}</span>
             {r.result ? <span className={few ? 'few' : undefined}><Bar r={r.result} /></span> : <span>–</span>}
             {!mine && <span className="told"><span>{explain(fen, r.san)}</span><span title="How often you meet this move in your games, if you play your repertoire">{often}</span></span>}
           </button>

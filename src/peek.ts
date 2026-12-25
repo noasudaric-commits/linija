@@ -4,6 +4,8 @@ import { Chess } from 'chess.js'
 /** Privremeni prikaz: potezi `line` iz pozicije `from`, dok je na ploči pozicija `on`. Ništa se ne sprema. */
 export type Peek = { on: string; from: string; line: string[] }
 
+export const start = new Chess().fen()
+
 export function after(fen: string, line: string[]): Chess {
   const game = new Chess(fen)
   for (const san of line) game.move(san)

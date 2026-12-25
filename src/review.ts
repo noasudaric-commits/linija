@@ -2,6 +2,7 @@ import { Chess } from 'chess.js'
 import { puzzlesKey, type Puzzle } from './backup.ts'
 import type { Eval } from './classify.ts'
 import { analyse } from './engine.ts'
+import { mated } from './score.ts'
 import { downloadGames, habits, reviewGames, type GameReport } from './games.ts'
 import { gameStat, lossAt, readStats, statsKey, version, type GameStat } from './insights.ts'
 import type { Parked } from './library.ts'
@@ -28,7 +29,7 @@ export async function findMistakes(report: GameReport, progress: (text: string) 
     progress(`move ${Math.ceil(i / 2)}/${Math.ceil(fens.length / 2)}`)
     const position = new Chess(fen)
     evals.push(position.isGameOver()
-      ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
+      ? { cp: position.isCheckmate() ? -mated : 0, best: '' }
       : await analyse(fen, 11).then(({ cp, best, lines }) => ({ cp, best, pv: lines[0]?.pv })))
   }
   const found = report.moves.flatMap((san, i): Puzzle[] => {
