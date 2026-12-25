@@ -56,6 +56,43 @@ export function idea(fen: string, san: string): string {
   return found.slice(0, 2).join(' and ')
 }
 
+/** Rečenica uz protivnikov potez. Kad nema ničega konkretnijeg, gleda što pješak brani i otvara. */
+export function explain(fen: string, san: string): string {
+  const before = new Chess(fen)
+  const game = new Chess(fen)
+  const move = game.move(san)
+  let text = idea(fen, san)
+  if (!text) {
+    const own = game.board().flat().filter((p) => p !== null && p.color === move.color)
+    const enemy = move.color === 'w' ? 'b' : 'w'
+    const found: string[] = []
+    const guarded = own.find((p) => p!.type !== 'k' && p!.square !== move.to && before.attackers(p!.square, enemy).length > 0 && !before.attackers(p!.square, move.color).length && game.attackers(p!.square, move.color).includes(move.to))
+    if (guarded) found.push(`defends the ${objects[guarded.type]} on ${guarded.square}`)
+    if (move.piece === 'p') {
+      const hit = (s: string) => game.attackers(s as typeof move.to, move.color).includes(move.to)
+      const centre = ['d4', 'e4', 'd5', 'e5'].filter(hit)
+      const held = centre.find((s) => game.get(s as typeof move.to)?.color === move.color)
+      const [file, rank] = [move.to[0], move.color === 'w' ? '2' : '7']
+      const bishop = own.find((p) => p!.type === 'b' && 'bg'.includes(file) && p!.square === (file === 'b' ? 'c' : 'f') + (move.color === 'w' ? '1' : '8'))
+      if (held) found.push(`supports the pawn on ${held}`)
+      else if (centre.length) found.push(`controls ${centre.join(' and ')}`)
+      if (bishop && move.from[1] === rank) found.push(`makes room for the bishop on ${file}${rank}`)
+      if (!found.length) {
+        const side = [-1, 1].map((d) => String.fromCharCode(file.charCodeAt(0) + d) + (Number(move.to[1]) + (move.color === 'w' ? 1 : -1))).filter((s) => /^[a-h][1-8]$/.test(s) && hit(s))
+        if (side.length) found.push(`takes ${side.join(' and ')} away from your pieces`)
+      }
+    }
+    text = found.slice(0, 2).join(' and ')
+  }
+  return text && `${text[0].toUpperCase()}${text.slice(1)}.`
+}
+
+/** Koliko često potez stvarno dočekaš: „1 in 15 games”. */
+export function expected(chance: number): string {
+  const n = Math.round(1 / chance)
+  return !(chance > 0) ? '' : n <= 1 ? 'most games' : n > 999 ? 'very rare' : `1 in ${n} games`
+}
+
 export function reason(fen: string, row: Row, rows: Row[]): string {
   const top = Math.max(...rows.map((r) => r.cp ?? -Infinity))
   const parts = [

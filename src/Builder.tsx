@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Chess } from 'chess.js'
 import { analyse } from './engine'
-import { candidates, reason, suggest, type Sort } from './candidates'
+import { candidates, expected, explain, reason, suggest, type Sort } from './candidates'
 import { plural } from './plural.ts'
 import { games, percent, type Result, type Stats } from './explorer.ts'
 
@@ -34,14 +34,14 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 }
 
 type Props = {
-  fen: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
-  stats?: Stats; masters?: Stats; peers: boolean; active: boolean; onPlay: (san: string) => void
+  fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
+  stats?: Stats; masters?: Stats; peers: boolean; active: boolean; reach?: number; onPlay: (san: string) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ fen, side, covered, band, costs, names, stats, masters, peers, active, onPlay }: Props) {
+export default function Builder({ fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -62,6 +62,8 @@ export default function Builder({ fen, side, covered, band, costs, names, stats,
     return () => { alive = false; clearTimeout(timer) }
   }, [fen, others, active, over])
 
+  // Naslov već kaže otvaranje, pa red nosi samo varijaciju.
+  const short = (name: string) => (family && name.startsWith(`${family}: `) ? name.slice(family.length + 2) : name)
   const rows = over ? [] : candidates(fen, side, covered, stats, found.fen === fen ? found.evals : {}, sort, masters)
   const shown = all ? rows : rows.filter((r, i) => i < 8 || r.mine)
   const best = mine && !covered.length ? suggest(rows) : undefined
@@ -76,15 +78,17 @@ export default function Builder({ fen, side, covered, band, costs, names, stats,
       </div>
       {shown.map((r) => {
         const cp = r.cp === undefined ? undefined : turn === 'w' ? r.cp : -r.cp
+        const often = !mine && reach !== undefined && r.share ? expected(reach * r.share) : ''
         const few = r.n !== undefined && r.n < 100
         return (
           <button type="button" className="candidate" key={r.san} data-mine={r.mine || undefined} onClick={() => onPlay(r.san)}
             title={r.mine ? 'In your repertoire: play it' : 'Play and add to your repertoire'}>
-            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{names[r.san] || r.name}{few && ' (few games)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
+            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{short(names[r.san] || r.name)}{few && ' (few games)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
             <span className="masters">{share(r.masters)}</span>
             {peers && <span>{share(r.share)}</span>}
             <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : Math.abs(cp) >= 10000 ? 'mate' : Math.abs(cp) < 5 ? '0.0' : `${cp > 0 ? '+' : '−'}${Math.abs(cp / 100).toFixed(1)}`}</span>
             {r.result ? <span className={few ? 'few' : undefined}><Bar r={r.result} /></span> : <span>–</span>}
+            {!mine && <span className="told"><span>{explain(fen, r.san)}</span><span title="How often you meet this move in your games, if you play your repertoire">{often}</span></span>}
           </button>
         )
       })}

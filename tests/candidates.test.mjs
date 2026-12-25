@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Chess } from 'chess.js'
-import { candidates } from '../src/candidates.ts'
+import { candidates, expected, explain } from '../src/candidates.ts'
 import { challenge } from '../src/account.ts'
 
 const fen = new Chess().fen()
@@ -26,4 +26,18 @@ test('merges statistics, engine and own moves, and sorts them', () => {
 
 test('login challenge matches the PKCE standard example', async () => {
   assert.equal(await challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')
+})
+
+test('explains opponent moves only with what is on the board', () => {
+  const after = (...moves) => { const g = new Chess(); moves.forEach((m) => g.move(m)); return g.fen() }
+  assert.equal(explain(after('e4'), 'c5'), 'Controls d4.')
+  assert.equal(explain(after('e4', 'd5', 'exd5'), 'Qxd5'), 'Captures a pawn.')
+  assert.equal(explain(after('e4', 'd5', 'exd5'), 'Nf6'), 'Develops the knight and attacks the pawn on d5.')
+  assert.equal(explain(after('d4', 'd5', 'c4'), 'e6'), 'Supports the pawn on d5.')
+  assert.equal(explain(after('e4'), 'g6'), 'Makes room for the bishop on g7.')
+  assert.equal(explain(after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4'), 'h6'), 'Takes g5 away from your pieces.')
+})
+
+test('says how often a move is met', () => {
+  assert.deepEqual([0.9, 0.46, 1 / 15, 0.0001, 0, NaN].map(expected), ['most games', '1 in 2 games', '1 in 15 games', 'very rare', '', ''])
 })

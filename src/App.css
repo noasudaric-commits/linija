@@ -217,6 +217,9 @@ summary::-webkit-details-marker { display: none; }
 .row-head > :first-child, .san { text-align: left; }
 .row-head button { min-height: 32px; padding: 0; border: 0; background: none; border-radius: 0; font: inherit; text-align: right; }
 .row-head button[aria-pressed='true'] { color: var(--ink); font-weight: 600; }
+.told { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 16px; margin-top: 4px; font-size: 14px; line-height: 20px; text-align: left; color: var(--muted); }
+.told span + span { flex: none; color: var(--ink); }
+.candidate:has(.told) { padding-block: 12px; }
 .candidate { min-height: 64px; animation: appear .22s; }
 .san { display: grid; min-width: 0; }
 .san b { font-size: 16px; line-height: 22px; font-weight: 500; }
@@ -400,6 +403,8 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
   .variation-panel[data-sub='moves'] .builder { order: -1; margin-top: -14px; }
   [data-compact] .panel .row-head, [data-compact] .panel .row-head button { min-height: 28px; }
   [data-compact] .panel .candidate { min-height: 44px; }
+  [data-compact] .candidate:has(.told) { padding-block: 6px; }
+  .told { margin-top: 0; font-size: 13px; line-height: 18px; }
   [data-compact] .builder .dock { display: none; }
   .home { min-height: calc(100dvh - 105px); }
   .dock { bottom: calc(57px + env(safe-area-inset-bottom, 0px)); padding-block: 8px; }

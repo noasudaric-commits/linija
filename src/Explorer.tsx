@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { login, loginProblem, readToken } from './account'
 import Builder from './Builder'
-import { allRatings, allSpeeds, fetchStats, filterText, games, needsSignIn, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
+import { openings } from './openings.ts'
+import { allRatings, allSpeeds, epd, fetchStats, filterText, games, needsSignIn, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
 import Autofill from './Autofill.tsx'
 import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
@@ -29,6 +30,7 @@ export default function Explorer({ active, history, variations, side, covered, n
   const [busy, setBusy] = useState(false)
   const local = !window.claude
   const fen = at(history)
+  const family = history.reduce((name, _, i) => openings[epd(at(history.slice(0, i + 1)))]?.split(':')[0] ?? name, '')
   const source: Filter | null = token ? filter : null
   const statsFor = (path: string[]) => cache[statsKey(source, at(path))]
   const [goal, setGoal] = useState(() => readGoal(localStorage))
@@ -75,11 +77,13 @@ export default function Explorer({ active, history, variations, side, covered, n
   const mine = (history.length % 2 === 0) === (side === 'w')
   const lookahead = mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
   const absent = lookahead.find((san) => !statsFor([...history, san]))
-  const absentPath = absent ? [...history, absent].join(' ') : ''
+  // Učestalost protivnikova poteza traži statistiku svih njegovih ranijih odluka u liniji.
+  const earlier = mine ? undefined : history.map((_, i) => history.slice(0, i)).find((path) => (path.length % 2 === 0) !== (side === 'w') && !statsFor(path))
+  const absentPath = absent ? [...history, absent].join(' ') : earlier?.join(' ')
   useEffect(() => {
-    if (!active || !local || wanted || problem || busy || !absentPath) return
+    if (!active || !local || wanted || problem || busy || absentPath === undefined) return
     let alive = true
-    const f = at(absentPath.split(' '))
+    const f = at(absentPath.split(' ').filter(Boolean))
     const timer = setTimeout(() => {
       fetchStats(f, token ? filter : null, token.trim()).then(
         (found) => store({ ...latest.current, [statsKey(token ? filter : null, f)]: found }),
@@ -87,7 +91,7 @@ export default function Explorer({ active, history, variations, side, covered, n
     }, 600)
     return () => { alive = false; clearTimeout(timer) }
   }, [active, local, wanted, problem, busy, absentPath, filter, token])
-  const reach = mine ? reachOf(history, side, statsFor) : undefined
+  const reach = reachOf(history, side, statsFor)
   const costs = Object.fromEntries(lookahead.flatMap((san) => { const next = statsFor([...history, san]); return next && reach !== undefined ? [[san, 1 + estimateMoves(next, reach, goal)]] : [] }))
 
   /** Preuzima točno one pozicije koje pokrivenost treba; svaki odgovor suzi ili proširi popis. */
@@ -136,7 +140,7 @@ export default function Explorer({ active, history, variations, side, covered, n
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
-      <Builder fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+      <Builder family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
     <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
