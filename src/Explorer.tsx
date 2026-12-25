@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { login, loginProblem, readToken } from './account'
 import Builder from './Builder'
+import Unassisted from './Unassisted.tsx'
+import type { Evaluation } from './engine'
 import { openings } from './openings.ts'
 import { allRatings, allSpeeds, epd, fetchStats, filterText, games, needsSignIn, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
 import Autofill from './Autofill.tsx'
@@ -17,9 +19,9 @@ const load = (): Cache => { try { return JSON.parse(localStorage.getItem('linija
 const ratingName = (x: string) => (x === '0' ? '<1000' : x === '2500' ? '2500+' : x)
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-type Props = { onPeek: (peek: Peek | null) => void; active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
+type Props = { assisted: boolean; onAssisted: (next: boolean) => void; best?: Evaluation; bestLines: { cp: number; line: string[] }[]; onPlayLine: (line: string[]) => void; onPeek: (peek: Peek | null) => void; active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
 
-export default function Explorer({ onPeek, active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
+export default function Explorer({ assisted, onAssisted, best, bestLines, onPlayLine, onPeek, active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
   const [cache, setCache] = useState(load)
   const latest = useRef(cache)
   const stop = useRef(false)
@@ -76,10 +78,10 @@ export default function Explorer({ onPeek, active, history, variations, side, co
 
   // Za tri najčešća izbora dohvaća i odgovore protivnika, da procjena novih poteza ima podlogu.
   const mine = (history.length % 2 === 0) === (side === 'w')
-  const lookahead = mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
+  const lookahead = assisted && mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
   const absent = lookahead.find((san) => !statsFor([...history, san]))
   // Učestalost protivnikova poteza traži statistiku svih njegovih ranijih odluka u liniji.
-  const earlier = mine ? undefined : history.map((_, i) => history.slice(0, i)).find((path) => (path.length % 2 === 0) !== (side === 'w') && !statsFor(path))
+  const earlier = mine || !assisted ? undefined : history.map((_, i) => history.slice(0, i)).find((path) => (path.length % 2 === 0) !== (side === 'w') && !statsFor(path))
   const absentPath = absent ? [...history, absent].join(' ') : earlier?.join(' ')
   useEffect(() => {
     if (!active || !local || wanted || problem || busy || absentPath === undefined) return
@@ -122,6 +124,10 @@ export default function Explorer({ onPeek, active, history, variations, side, co
   return (
     <>
     <div data-pane="moves" className="explore">
+      <div className="assist" role="group" aria-label="Help while building">
+        <button type="button" aria-pressed={assisted} onClick={() => onAssisted(true)}>Assisted</button><button type="button" aria-pressed={!assisted} onClick={() => onAssisted(false)}>Unassisted</button>
+        <small>{assisted ? 'Linija suggests moves and explains them' : 'Only data, you choose the moves'}</small>
+      </div>
       <div className="ratings" role="group" aria-label="Show what players of this rating play">
         {allRatings.map((x) => <button type="button" key={x} aria-pressed={Boolean(token) && filter.ratings.includes(x)} onClick={() => { if (token) changeFilter({ ratings: [x] }); else setAsked(ratingName(x)) }}>{ratingName(x)}</button>)}
       </div>
@@ -132,7 +138,7 @@ export default function Explorer({ onPeek, active, history, variations, side, co
             if (speeds.length) changeFilter({ speeds })
           }}>{label}</button>)}
         </div>
-      ) : local && (
+      ) : local && (assisted || asked || needsSignIn(problem)) && (
         <div className="connect" data-asked={asked || undefined}>
           <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : needsSignIn(problem) ? 'Stockfish suggestions still work without signing in.' : 'You see master games. Pick a rating to see what players of that level play.'}</p>
           {asked && <button type="button" className="primary" onClick={() => void login()}>Sign in with Lichess</button>}
@@ -141,7 +147,7 @@ export default function Explorer({ onPeek, active, history, variations, side, co
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
-      <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+      {!assisted ? <Unassisted fen={fen} side={side} best={best} lines={bestLines} stats={stats ?? masters} band={token && stats ? filter.ratings.length === 1 ? `Rating ${ratingName(filter.ratings[0])}` : 'Players' : 'Master games'} onPeek={onPeek} onPlay={onPlayLine} /> : <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />}
     </div>
     <div data-pane="stats">
     <Coverage on={fen} onPeek={onPeek} variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}

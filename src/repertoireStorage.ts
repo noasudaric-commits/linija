@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js'
+import { readMarks, type Mark } from './marks.ts'
 import type { Variations } from './variations'
 
 export const storageKey = 'sah-app:repertoire'
@@ -7,6 +8,8 @@ export interface Repertoire {
   history: string[]
   variations: Variations
   notes?: Record<string, string>
+  /** Oznake uz poteze (!, ?, !? …), po istom ključu kao bilješke. */
+  marks?: Record<string, Mark>
   chapters?: { name: string; path: string[] }[]
 }
 
@@ -71,6 +74,8 @@ function parseRepertoire(snapshot: unknown): Repertoire {
     if (!isRecord(notes) || !Object.values(notes).every((v) => typeof v === 'string')) throw new Error('Invalid notes.')
     result.notes = notes as Record<string, string>
   }
+  const marks = readMarks(snapshot.marks)
+  if (marks) result.marks = marks
   if (chapters !== undefined) {
     const valid = Array.isArray(chapters) && chapters.every((c) => isRecord(c) && typeof c.name === 'string' &&
       Array.isArray(c.path) && c.path.every((san) => typeof san === 'string'))

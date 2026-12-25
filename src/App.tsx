@@ -45,6 +45,7 @@ import { saveFile } from './download'
 import Arrows from './Arrows'
 import { cardOf, cardsKey, dailyKey, dueCount, limitKey, limits, parseCards, progress as progressOf, quota, readCards, readDaily, readLimit, record, rescueCopy, type Cards } from './schedule'
 import { botKey, botMove, bots, readBot } from './opponent.ts'
+import { branchesOf, nextIn } from './branches.ts'
 import { findSlip, punishes, type Slip } from './slips.ts'
 import MoveText from './MoveText.tsx'
 import Progress from './Progress'
@@ -66,6 +67,7 @@ import type { GameReport } from './games.ts'
 import { openings } from './openings'
 
 const slipsKey = 'linija:slips'
+const assistKey = 'linija:assist'
 const names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
 const promotions: Record<string, string> = { Queen: 'q', Rook: 'r', Bishop: 'b', Knight: 'n' }
 
@@ -119,6 +121,9 @@ export default function App() {
   const [model, setModel] = useState<Model | null>(null)
   const shownPreview = tab === 'games' ? preview : null
   const [sub, setSub] = useState('moves')
+  /** Naziv nove linije dok još nema nijednog svog poteza. */
+  const [draft, setDraft] = useState<string | null>(null)
+  const [assisted, setAssisted] = useState(() => localStorage.getItem(assistKey) !== '0')
   /** Otvoren repertoar u kartici Repertoire i odabran repertoar u kartici Training. */
   const [repOpen, setRepOpen] = useState(false)
   const [trainOpen, setTrainOpen] = useState(false)
@@ -137,7 +142,7 @@ export default function App() {
   const [daily, setDaily] = useState(() => readDaily(localStorage, new Date()))
   const [savedAt, setSavedAt] = useState(() => Number(localStorage.getItem(backupKey)) || 0)
   const [limit, setLimit] = useState(() => readLimit(localStorage))
-  const [drill, setDrill] = useState<{ side: RepertoireSide; path: string[] }>({ side: 'w', path: [] })
+  const [drill, setDrill] = useState<{ side: RepertoireSide; path: string[]; /** Vježba se samo ova linija. */ only?: string[] }>({ side: 'w', path: [] })
   const [start, setStart] = useState<string[]>([])
   const [cards, setCards] = useState<Cards>(() => readCards(localStorage))
   const [openedAt] = useState(() => Date.now())
@@ -190,6 +195,9 @@ export default function App() {
   const blind = trail.length > 0 || peeking !== undefined
   const last = peeking ? peeking.history({ verbose: true }).at(-1) : blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
   const reviewed = tab === 'review' && review && !review.extra?.length && !peeking ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
+  /** Izrada bez pomoći prikazuje pet najboljih linija, i kad je analiza ispod ploče isključena. */
+  const alone = editing && !assisted && sub === 'moves'
+  const five = alone && evaluation?.fen === fen ? evaluation : undefined
   const best = engineOn && !placing && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
@@ -223,7 +231,7 @@ export default function App() {
     const before = past.at(-1)
     if (!before) return
     // Komentari napisani u međuvremenu ostaju.
-    const merged = (side: RepertoireSide) => ({ ...before.repertoires[side], ...(before.names?.[side] === workspace.names?.[side] && repertoires[side].notes ? { notes: repertoires[side].notes } : {}) })
+    const merged = (side: RepertoireSide) => ({ ...before.repertoires[side], ...(before.names?.[side] === workspace.names?.[side] && repertoires[side].notes ? { notes: repertoires[side].notes } : {}), ...(before.names?.[side] === workspace.names?.[side] && repertoires[side].marks ? { marks: repertoires[side].marks } : {}) })
     setPast(past.slice(0, -1))
     const next = { ...before, repertoires: { w: merged('w'), b: merged('b') } }
     setWorkspace({ workspace: next, canSave })
@@ -299,14 +307,14 @@ export default function App() {
   }
 
   function openRepertoire() {
-    setTab('rep'); setRepOpen(true); setMaking(null); setSub('moves'); setPuzzle(null); setSelected(null); setNote(''); setAdded(''); setTip([])
+    setTab('rep'); setRepOpen(true); setMaking(null); setSub('moves'); setPuzzle(null); setSelected(null); setNote(''); setAdded(''); setTip([]); setDraft(null)
   }
 
-  function startTraining(side: RepertoireSide, path: string[]) {
+  function startTraining(side: RepertoireSide, path: string[], only?: string[]) {
     setTab('train'); setTrainOpen(true); setPuzzle(null); setSelected(null); setNote(''); setSlip(null)
     slipped.current = false
     setStart(path)
-    setDrill({ side, path })
+    setDrill({ side, path, only })
   }
 
   function newGame(side: RepertoireSide, path: string[] = []) {
@@ -324,11 +332,15 @@ export default function App() {
     if (!path.every((san, i) => line[i] === san) || !hasPath(nextVariations, line)) setTip(path)
     else setTip(line)
     setNote('')
+    // Nova linija postoji od prvog poteza koji još nije bio spremljen; tada dobiva i svoj naziv.
+    const born = draft !== null && nextVariations !== variations && !hasPath(variations, path)
+    if (born) setDraft(null)
+    const { chapters = [] } = repertoires[activeSide]
     updateWorkspace({
       ...workspace,
       repertoires: {
         ...repertoires,
-        [activeSide]: { ...repertoires[activeSide], history: path, variations: nextVariations },
+        [activeSide]: { ...repertoires[activeSide], history: path, variations: nextVariations, ...(born && draft ? { chapters: [...chapters, { name: draft, path }] } : {}) },
       },
     })
   }
@@ -390,11 +402,11 @@ export default function App() {
   }, [placement]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!engineOn || placing || training || playing || new Chess(fen).isGameOver()) return
+    if (!(engineOn || alone) || placing || training || playing || new Chess(fen).isGameOver()) return
     const show = (e: Evaluation) => setEvaluation({ ...e, fen })
-    analyse(fen, 18, 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
+    analyse(fen, 18, alone ? 5 : 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
     return stopLive
-  }, [engineOn, fen, training, playing, placing])
+  }, [engineOn, alone, fen, training, playing, placing])
 
   useEffect(() => {
     if (!opponentTurn) return
@@ -404,13 +416,13 @@ export default function App() {
       botMove(fen, bot, readToken()).then((san) => { if (active) setDrill({ side: activeSide, path: [...drillPath, san] }) }, () => { if (active) setNote('Stockfish did not start.') })
       return () => { active = false }
     }
-    const reply = pickReply(drillNode, (san) => dueCount(drillNode[san], [...drillPath, san], activeSide, cards, openedAt))
+    const reply = (drill.only && nextIn(drill.only, drillPath, variations)) ?? pickReply(drillNode, (san) => dueCount(drillNode[san], [...drillPath, san], activeSide, cards, openedAt))
     if (drillPath.length <= start.length + 1) slipped.current = false
     if (!reply) return
     let active = true
-    const follow = () => { if (active) setDrill({ side: activeSide, path: [...drillPath, reply] }) }
+    const follow = () => { if (active) setDrill({ ...drill, side: activeSide, path: [...drillPath, reply] }) }
     // Najviše jednom po liniji protivnik umjesto spremljenog poteza pogriješi.
-    if (slips && (!lessonNow || lessonNow.learned === lessonNow.total) && !slipped.current && drillPath.length >= 3 && Math.random() < 0.3) {
+    if (slips && !drill.only && (!lessonNow || lessonNow.learned === lessonNow.total) && !slipped.current && drillPath.length >= 3 && Math.random() < 0.3) {
       findSlip(drillPath, Object.keys(drillNode)).then((found) => {
         if (!active) return
         if (!found) return follow()
@@ -473,7 +485,7 @@ export default function App() {
   const finished = training && drillPath.length > start.length && !Object.keys(drillNode).length
   const allDue = dueCount(variations, [], activeSide, cards, openedAt)
   const today = quota(allDue, daily, limit)
-  const remaining = training && hasPath(variations, start) ? Math.min(today, dueCount(continuations(variations, start), start, activeSide, cards, openedAt)) : 0
+  const remaining = training && !drill.only && hasPath(variations, start) ? Math.min(today, dueCount(continuations(variations, start), start, activeSide, cards, openedAt)) : 0
   useEffect(() => {
     if (!finished || !remaining) return
     const timer = setTimeout(() => { setNote(''); setDrill({ side: activeSide, path: start }) }, 1800)
@@ -760,7 +772,7 @@ export default function App() {
       if (freeing) return changeFree({ ...free, path: [...free.path.slice(0, free.at), move.san], at: free.at + 1 })
       if (playing) {
         setSelected(null)
-        setDrill({ side: activeSide, path: [...drillPath, move.san] })
+        setDrill({ ...drill, side: activeSide, path: [...drillPath, move.san] })
         return
       }
       if (training && slip) {
@@ -778,7 +790,7 @@ export default function App() {
           // Pokazan potez još nije naučen: ostaje dospio i vraća se bez strelice.
           saveCards(record(cards, activeSide, drillPath, expected, null))
           setNote('')
-          setDrill({ side: activeSide, path: [...drillPath, move.san] })
+          setDrill({ ...drill, side: activeSide, path: [...drillPath, move.san] })
           return
         }
         if (!expected.includes(move.san)) {
@@ -794,7 +806,7 @@ export default function App() {
         }
         setFailed('')
         setNote('Correct!')
-        setDrill({ side: activeSide, path: [...drillPath, move.san] })
+        setDrill({ ...drill, side: activeSide, path: [...drillPath, move.san] })
         return
       }
       goTo([...history, move.san], addMove(variations, history, move.san))
@@ -938,17 +950,17 @@ export default function App() {
       )}
       {tracking && <div className="tracking" role="status"><span>{tracking}</span>{isReviewing() && <button type="button" className="quiet" onClick={stopReview}>Stop</button>}</div>}
       {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
-      {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>Training</small></span></div>}
+      {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>{drill.only ? `One line: ${branchesOf(repertoires[activeSide]).find((b) => b.path.join(' ').startsWith(drill.only!.join(' ')))?.name ?? 'training'}` : 'Training'}</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
         <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game Review', games: 'Game Review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
         {tab !== 'games' && !choosing && !placing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
         {!note && teach && <p role="status">New move: play {teach}. The arrow shows it.</p>}
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
-      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} />}
-      {engineOn && !placing && !training && !playing && !puzzle?.best && best && (
+      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} marks={editing || training ? repertoires[activeSide].marks : undefined} notes={editing ? repertoires[activeSide].notes : undefined} />}
+      {engineOn && !alone && !placing && !training && !playing && !puzzle?.best && best && (
         <ol className="lines">
-          {best.lines.map((line) => {
+          {best.lines.slice(0, 3).map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
             return <li key={line.pv[0]}><ScorePill cp={cp} /><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={playLine} /></li>
           })}
@@ -1029,7 +1041,7 @@ export default function App() {
             <div className="notice"><p>You know every move here so far. The next lesson has {more.moves} new {more.moves === 1 ? 'move' : 'moves'}.</p>
               <button type="button" className="primary" onClick={() => { goTo([], more.variations); startTraining(activeSide, []) }}>Next lesson</button></div>
           )}
-          <p>{teach ? 'You will play it from memory in the next round.' : slip ? punished ? 'Well punished. Your line continues in a moment.' : 'This is your chance to punish a move outside your repertoire.' : !Object.keys(drillNode).length ? remaining ? starter ? 'Line finished! Coming up: the moves to repeat from memory.' : 'Line finished! Next one coming…' : today ? 'This part is reviewed. There are more positions for today in this repertoire.' : daily.skipped ? 'Today’s review is skipped. You can still practise.' : allDue ? 'Daily limit reached. The rest comes tomorrow.' : 'Everything is reviewed for today.' : opponentTurn ? 'Your opponent is thinking…' : 'Play the move from your repertoire.'}</p>
+          <p>{teach ? 'You will play it from memory in the next round.' : slip ? punished ? 'Well punished. Your line continues in a moment.' : 'This is your chance to punish a move outside your repertoire.' : !Object.keys(drillNode).length ? drill.only ? 'You played this line to the end.' : remaining ? starter ? 'Line finished! Coming up: the moves to repeat from memory.' : 'Line finished! Next one coming…' : today ? 'This part is reviewed. There are more positions for today in this repertoire.' : daily.skipped ? 'Today’s review is skipped. You can still practise.' : allDue ? 'Daily limit reached. The rest comes tomorrow.' : 'Everything is reviewed for today.' : opponentTurn ? 'Your opponent is thinking…' : 'Play the move from your repertoire.'}</p>
           <dl className="facts">
             <div><dt>Left today</dt><dd>{today}</dd></div>
             <div><dt>Correct</dt><dd>{session.right}</dd></div>
@@ -1039,7 +1051,7 @@ export default function App() {
           {repertoires[activeSide].notes?.[drillPath.join(' ')] && <p>{repertoires[activeSide].notes[drillPath.join(' ')]}</p>}
           <div className="move-toolbar">
           {finished && !remaining && start.length > 0 && today > 0 && <button type="button" className="primary" onClick={() => startTraining(activeSide, [])}>Train the rest</button>}
-          <button type="button" onClick={() => startTraining(activeSide, start)}>New line</button>
+          <button type="button" onClick={() => startTraining(activeSide, start, drill.only)}>{drill.only ? 'Start again' : 'New line'}</button>
           <button type="button" disabled={opponentTurn || punished || Boolean(teach) || (!slip && !Object.keys(drillNode).length)} onClick={() => {
             if (slip) {
               setHint(slip.fen)
@@ -1054,7 +1066,7 @@ export default function App() {
             setHint(key)
           }}>Show move</button>
           </div>
-          <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>
+          {!drill.only && <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>}
           <div className="move-toolbar">
             <label>Daily limit <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'none'}</option>)}</select></label>
             {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Review today after all' : 'Skip today'}</button>}
@@ -1100,11 +1112,19 @@ export default function App() {
           onPeek={setPeek}
           repertoire={repertoires[activeSide]}
           onChange={(next) => {
-            if (next.history !== history && next.notes === repertoires[activeSide].notes && next.chapters === repertoires[activeSide].chapters) goTo(next.history, next.variations)
+            if (next.history !== history && next.notes === repertoires[activeSide].notes && next.marks === repertoires[activeSide].marks && next.chapters === repertoires[activeSide].chapters) goTo(next.history, next.variations)
             else updateWorkspace({ ...workspace, repertoires: { ...repertoires, [activeSide]: next } })
           }}
           onModel={(next) => { setSelected(null); setNote(''); setModel(next); setTab('model') }}
-          onTrain={(path) => startTraining(activeSide, path)}
+          onTrain={(path, only) => startTraining(activeSide, path, only)}
+          line={line}
+          draft={draft !== null}
+          onLine={(path, name) => { goTo(path); setTip(path); setDraft(name ?? null) }}
+          assisted={assisted}
+          onAssisted={(next) => { setAssisted(next); try { localStorage.setItem(assistKey, next ? '1' : '0') } catch { /* izbor vrijedi do osvježavanja */ } }}
+          best={five}
+          bestLines={five ? five.lines.slice(0, 5).map((l) => ({ cp: game.turn() === 'w' ? l.cp : -l.cp, line: toSan(fen, l.pv) })) : []}
+          onPlayLine={playLine}
         />
       </section>}
       {editing && sub === 'lines' && (
