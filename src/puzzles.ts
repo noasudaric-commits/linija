@@ -36,14 +36,6 @@ export async function downloadPuzzles(angle: string, rating: number): Promise<Pu
   return puzzles.map(toPuzzle)
 }
 
-/** Lichessov zadatak dana, isti za sve. */
-export async function downloadDaily(): Promise<Puzzle> {
-  const response = await fetch('https://lichess.org/api/puzzle/daily').catch(() => null)
-  if (!response) throw new Error('Lichess is not reachable. Check your internet connection.')
-  if (!response.ok) throw new Error(response.status === 429 ? 'Too many requests. Wait a minute.' : 'Today’s puzzle is not available right now.')
-  return toPuzzle(await response.json())
-}
-
 export type Score = { rating: number; solved: number; failed: number; streak: number }
 export const scoreKey = 'linija:puzzle-score'
 const fresh: Score = { rating: 1500, solved: 0, failed: 0, streak: 0 }

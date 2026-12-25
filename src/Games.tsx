@@ -119,7 +119,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
         setMistakes((old) => ({ ...old, [report.id]: result.found }))
         setStats(readStats(localStorage))
       }
-      setStatus(`Mistakes found: ${count}. Practise them in Puzzles, My puzzles.`)
+      setStatus(`Mistakes found: ${count}. Practise them in Puzzles, From your games.`)
     } catch {
       setStatus('The analysis or saving failed.')
     }

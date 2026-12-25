@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { idea } from './candidates'
 import { classify } from './classify.ts'
 import { analyse } from './engine'
-import { labels, ready, reviewRows, summary, type Label, type Look, type Reviewed } from './gamereview.ts'
+import Badge from './Badge.tsx'
+import LineMoves from './LineMoves.tsx'
+import type { Peek } from './peek.ts'
+import { doubtful, labels, ready, reviewRows, summary, type Label, type Look, type Reviewed } from './gamereview.ts'
 import type { GameReport } from './games.ts'
 import { kindNames } from './insights.ts'
 import type { Puzzle } from './backup'
@@ -18,17 +21,38 @@ async function build(report: GameReport, progress: (done: number, total: number)
     progress(i, fens.length)
     const position = new Chess(fen)
     if (position.isGameOver()) { looks.push({ cp: position.isCheckmate() ? -10000 : 0, best: '', pv: [] }); continue }
-    const { lines, best } = await analyse(fen, 13, 2)
-    looks.push({ cp: lines[0]?.cp ?? 0, best, pv: lines[0]?.pv ?? [], second: lines[1]?.cp })
+    looks.push(await see(fen, 13))
   }
-  const done = { fens, looks, rows: reviewRows(report.moves, looks) }
+  let rows = reviewRows(report.moves, looks)
+  // Žrtve plitka analiza često krivo ocijeni, pa se pozicije prije i poslije njih gledaju dublje.
+  for (const ply of doubtful(rows, fens).slice(0, 8)) {
+    for (const at of [ply, ply + 1]) {
+      if (stopped()) return null
+      if (!new Chess(fens[at]).isGameOver()) looks[at] = await see(fens[at], 18)
+    }
+  }
+  rows = reviewRows(report.moves, looks)
+  const done = { fens, looks, rows }
   ready.set(report.id, done)
   return done
 }
 
-type Props = { report: GameReport; ply: number; onPly: (ply: number) => void; onReady: () => void; onRetry: (puzzle: Puzzle) => void; onClose: () => void }
+async function see(fen: string, depth: number): Promise<Look> {
+  const { lines, best } = await analyse(fen, depth, 2)
+  return { cp: lines[0]?.cp ?? 0, best, pv: lines[0]?.pv ?? [], second: lines[1]?.cp }
+}
 
-export default function GameReview({ report, ply, onPly, onReady, onRetry, onClose }: Props) {
+const sans = (fen: string, pv: string[]) => {
+  const game = new Chess(fen)
+  return pv.slice(0, 8).map((m) => game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }).san)
+}
+/** Oznake koje se ističu u popisu poteza; ostale bi samo smetale. */
+const loud: Label[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder']
+const weakLabels: Label[] = ['inaccuracy', 'mistake', 'miss', 'blunder']
+
+type Props = { report: GameReport; ply: number; extra: string[]; fen: string; onPeek: (peek: Peek | null) => void; onLine: (ply: number, extra: string[]) => void; onPly: (ply: number) => void; onReady: () => void; onRetry: (puzzle: Puzzle) => void; onClose: () => void }
+
+export default function GameReview({ report, ply, extra, fen, onPeek, onLine, onPly, onReady, onRetry, onClose }: Props) {
   const [data, setData] = useState(() => ready.get(report.id))
   const [status, setStatus] = useState('')
   const stop = useRef(false)
@@ -41,7 +65,11 @@ export default function GameReview({ report, ply, onPly, onReady, onRetry, onClo
       .then((found) => { if (found && !stop.current) { setData(found); setStatus(''); onReady() } }, () => setStatus('Stockfish did not start.'))
     return () => { stop.current = true }
   }, [report]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [ply])
+  // Lista se samo popis poteza, a ne cijela ploha, da objašnjenje ostane vidljivo.
+  useEffect(() => {
+    const [box, now] = [list.current, list.current?.querySelector<HTMLElement>('[aria-current]')]
+    if (box) box.scrollTop = now ? now.offsetTop - box.offsetTop - box.clientHeight / 2 : 0
+  }, [ply])
 
   const [white, black] = report.title.replace(/ (1-0|0-1|1\/2-1\/2|\*)?$/, '').split(' – ')
   if (!data) return <section className="variation-panel" aria-label="Game review"><p>{report.title}</p><p role="status">{status || 'Preparing the review…'}</p><button type="button" onClick={onClose}>Back to games</button></section>
@@ -50,35 +78,41 @@ export default function GameReview({ report, ply, onPly, onReady, onRetry, onClo
   const row = rows[ply - 1]
   const mine = ply > 0 && (ply % 2 === 1) === (report.color === 'w')
   const bestSan = row?.best ? new Chess(fens[ply - 1]).move({ from: row.best.slice(0, 2), to: row.best.slice(2, 4), promotion: row.best[4] }).san : ''
-  const weak = row && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(row.label)
+  const weak = row && weakLabels.includes(row.label)
   const kind = weak && row.label !== 'inaccuracy' ? classify(fens[ply - 1], fens[ply], looks[ply - 1], looks[ply]) : 'other'
   const percent = (n: number) => `${Math.round(n * 100)}%`
   const why = !row ? '' : row.label === 'book' ? 'A move from a known opening.'
-    : weak ? `${bestSan} is better${idea(fens[ply - 1], bestSan) && ` (${idea(fens[ply - 1], bestSan)})`}. Your expected score fell from ${percent(row.before)} to ${percent(row.after)}.${kind !== 'other' ? ` ${kindNames[kind][0]}.` : ''}`
-    : [idea(fens[ply - 1], row.san) && `It ${idea(fens[ply - 1], row.san)}.`, bestSan && bestSan !== row.san && `Stockfish’s first choice is ${bestSan}.`, row.label === 'great' && 'The alternatives were clearly weaker.', row.label === 'brilliant' && 'It gives up material and the position stays good.'].filter(Boolean).join(' ')
+    : weak ? `${bestSan} is better${idea(fens[ply - 1], bestSan) && ` (${idea(fens[ply - 1], bestSan)})`}. The expected score fell from ${percent(row.before)} to ${percent(row.after)}.${kind !== 'other' ? ` ${kindNames[kind][0]}.` : ''}`
+    : [idea(fens[ply - 1], row.san) && `It ${idea(fens[ply - 1], row.san)}.`, bestSan && bestSan !== row.san && `Stockfish’s first choice is ${bestSan}.`, row.label === 'great' && 'It was the move that decided the outcome here: everything else was clearly weaker.', row.label === 'brilliant' && `A sound sacrifice: the opponent can take the piece, ${row.after >= 0.7 ? 'and the sacrifice still wins.' : 'and the position still holds.'}`].filter(Boolean).join(' ')
   const sides = [summary(rows, 'w'), summary(rows, 'b')]
   const points = [0.5, ...rows.map((r) => r.white)]
   const x = (i: number) => (100 * i) / (points.length - 1 || 1)
+  const cp = looks[ply].cp * (fens[ply].split(' ')[1] === 'w' ? 1 : -1)
+  const score = Math.abs(cp) >= 10000 ? 'Mate' : `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${Math.abs(cp / 100).toFixed(1)}`
+  const article = row && (['best', 'great'].includes(row.label) ? row.label === 'best' ? 'is the best move' : 'is a great move' : row.label === 'book' ? 'is a book move' : ['excellent', 'inaccuracy'].includes(row.label) ? `is ${row.label === 'excellent' ? 'excellent' : 'an inaccuracy'}` : ['brilliant', 'good'].includes(row.label) ? `is ${row.label}` : `is a ${row.label}`)
+  const bestLine = weak || (bestSan && bestSan !== row?.san) ? sans(fens[ply - 1], looks[ply - 1].pv) : []
 
   return (
-    <section className="variation-panel" aria-label="Game review">
+    <section className="variation-panel review" aria-label="Game review">
+      {extra.length > 0 ? <div className="verdict"><span><b>Trying a line</b><p>{extra.join(' ')}</p></span><button type="button" onClick={() => onPly(ply)}>Back to the game</button></div>
+        : row ? <div className="verdict" key={ply}><Badge label={row.label} /><span><b>{row.san} {article}</b>{why && <p>{why}</p>}</span><span className="eval-pill" data-black={cp < 0 || undefined}>{score}</span></div>
+        : <div className="players">{[white, black].map((name, i) => <div key={i}><span><i className={`turn ${i ? 'b' : 'w'}`} aria-hidden="true" />{name}</span><b>{sides[i].accuracy.toFixed(1)}</b><small>Accuracy</small></div>)}</div>}
+      {bestLine.length > 0 && !extra.length && <div className="best-line"><small>Best line</small><LineMoves on={fen} from={fens[ply - 1]} line={bestLine} onPeek={onPeek} onPlay={(line) => onLine(ply - 1, line)} /></div>}
+      <div className="move-toolbar">
+        {ply === 0 && <button type="button" className="primary" onClick={() => onPly(1)}>Start review</button>}
+        {mine && weak && row.best && <button type="button" className="primary" onClick={() => onRetry({ fen: fens[ply - 1], best: row.best, played: row.san, game: report.id, why: `From ${report.title}: find a better move.` })}>Try again</button>}
+      </div>
       <svg className="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Evaluation graph, White at the bottom" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onPly(Math.round(((e.clientX - b.left) / b.width) * rows.length)) }}>
         <path d={`M0 40${points.map((p, i) => `L${x(i)} ${40 - 40 * p}`).join('')}L100 40Z`} />
         <line x1="0" x2="100" y1="20" y2="20" /><line className="now" x1={x(ply)} x2={x(ply)} y1="0" y2="40" />
+        {rows.map((r, i) => loud.includes(r.label) && r.label !== 'inaccuracy' && <path key={i} className="spot" d={`M${x(i + 1)} ${40 - 40 * r.white}h0`} style={{ stroke: labels[r.label][2] }} />)}
       </svg>
-      {row ? <p className="verdict"><i style={{ background: labels[row.label][2] }}>{labels[row.label][0]}</i><span><b>{row.san}: {labels[row.label][1].toLowerCase()}.</b> {why}</span></p> : <p>Step through the moves with the arrows, or click the graph.</p>}
-      <div className="move-toolbar">
-        {mine && weak && row.best && <button type="button" onClick={() => onRetry({ fen: fens[ply - 1], best: row.best, played: row.san, game: report.id, why: `From ${report.title}: find a better move.` })}>Try again</button>}
-      </div>
-      <div className="moves" ref={list}>{rows.map((r, i) => <button type="button" key={i} aria-current={ply === i + 1 ? 'step' : undefined} onClick={() => onPly(i + 1)}><small>{i % 2 ? '' : `${i / 2 + 1}.`}</small>{r.san}<i style={{ color: labels[r.label][2] }} title={labels[r.label][1]}>{labels[r.label][0]}</i></button>)}</div>
-      <table className="score">
-        <thead><tr><th>Label</th><th>{white}</th><th>{black}</th></tr></thead>
-        <tbody>
-          <tr><td><b>Accuracy</b></td>{sides.map((s, i) => <td key={i}><b>{s.accuracy.toFixed(1)}%</b></td>)}</tr>
-          {(Object.keys(labels) as Label[]).filter((l) => sides.some((s) => s.counts[l])).map((l) => <tr key={l}><td><i style={{ color: labels[l][2] }}>{labels[l][0]}</i> {labels[l][1]}</td>{sides.map((s, i) => <td key={i}>{s.counts[l] ?? 0}</td>)}</tr>)}
-        </tbody>
-      </table>
-      <p className="saved">Labels and accuracy are Linija’s own estimate with Stockfish and can differ from Chess.com and Lichess.</p>
+      {ply === 0 && <div className="tally">
+        {(Object.keys(labels) as Label[]).map((l) => <div key={l} data-none={!sides.some((s) => s.counts[l]) || undefined}><span>{labels[l][1]}</span><b style={{ color: labels[l][2] }}>{sides[0].counts[l] ?? 0}</b><Badge label={l} /><b style={{ color: labels[l][2] }}>{sides[1].counts[l] ?? 0}</b></div>)}
+      </div>}
+      <div className="moves" ref={list}>{rows.map((r, i) => <Fragment key={i}>{i % 2 === 0 && <small>{i / 2 + 1}.</small>}<button type="button" aria-current={ply === i + 1 ? 'step' : undefined} onClick={() => onPly(i + 1)}>{r.san}{loud.includes(r.label) && <Badge label={r.label} />}</button></Fragment>)}</div>
+      {ply > 0 && <button type="button" className="quiet" onClick={() => onPly(0)}>Show the summary</button>}
+      <p className="saved">Labels follow the rules Chess.com has published. Their exact limits depend on rating and are not public, so results can differ.</p>
       <button type="button" className="quiet" onClick={onClose}>Back to games</button>
     </section>
   )

@@ -14,7 +14,7 @@ test('daily lesson mixes own mistakes with openings and survives a failing sourc
   const lesson = await buildLesson(list('own', 8), ['A', 'B'], load, today)
   assert.equal(lesson.puzzles.length, 10)
   assert.equal(new Set(lesson.puzzles.map((x) => x.fen)).size, 10)
-  assert.equal(lesson.puzzles.filter((x) => x.fen.startsWith('own')).length, 5)
+  assert.equal(lesson.puzzles.filter((x) => x.fen.startsWith('own')).length, 8)
   await assert.rejects(buildLesson([], [], async () => { throw new Error('nema mreže') }, today), /nema mreže/)
   const storage = { getItem: () => JSON.stringify(lesson) }
   assert.deepEqual(readLesson(storage, today), lesson)

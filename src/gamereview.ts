@@ -1,16 +1,17 @@
 import { Chess } from 'chess.js'
 import { epd } from './explorer.ts'
 import { openings } from './openings.ts'
+import { isEndgame, isFreeCapture, isSacrifice } from './brilliant.ts'
 
 export type Label = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder'
 /** Ocjena iz perspektive strane na potezu; `second` je druga najbolja mogućnost, ako postoji. */
 export type Look = { cp: number; best: string; pv: string[]; second?: number }
 export type Row = { san: string; label: Label; before: number; after: number; accuracy: number; best: string; white: number }
 
-/** Znak, naziv i boja oznake. Znakovi su uobičajeni šahovski, boje su Linijine. */
+/** Znak, naziv i boja oznake; ikone su u Badge.tsx. */
 export const labels: Record<Label, [string, string, string]> = {
-  brilliant: ['!!', 'Brilliant', '#a06bff'], great: ['!', 'Great', '#4f7cff'], best: ['★', 'Best', '#1f8fe0'], excellent: ['▲', 'Excellent', '#4aa3c7'], good: ['●', 'Good', '#7f97a8'],
-  book: ['≡', 'Book', '#8d7bb0'], inaccuracy: ['?!', 'Inaccuracy', '#e0b13a'], mistake: ['?', 'Mistake', '#e8893a'], miss: ['×', 'Miss', '#e06a8a'], blunder: ['??', 'Blunder', '#d8453a'],
+  brilliant: ['!!', 'Brilliant', '#9a6bff'], great: ['!', 'Great', '#3f7dff'], best: ['★', 'Best', '#27a9e6'], excellent: ['▲', 'Excellent', '#4f9fc4'], good: ['●', 'Good', '#7c93a6'],
+  book: ['≡', 'Book', '#8a7fc0'], inaccuracy: ['?!', 'Inaccuracy', '#e3aa2f'], mistake: ['?', 'Mistake', '#ee8437'], miss: ['×', 'Miss', '#ea5f8c'], blunder: ['??', 'Blunder', '#e0453c'],
 }
 
 /** Očekivani bodovi od 0 do 1 po Lichessovoj formuli; mat je siguran ishod. */
@@ -33,22 +34,38 @@ export function bookPlies(fens: string[]): number {
   return last
 }
 
-const worth: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+/** Granice koje Chess.com ne objavljuje; ove su Linijina procjena. */
+const winning = 0.7, losing = 0.3
+/** Potpuno dobiveno: oko sedam pješaka prednosti. */
+const decided = 0.93
 
-/** Prava žrtva: nakon najboljeg odgovora i mojeg sljedećeg poteza i dalje mi nedostaje figura. */
-function sacrifice(fen: string, uci: string, pv: string[]): boolean {
-  const game = new Chess(fen)
-  const me = game.turn()
-  let balance = 0
-  for (const [i, m] of [uci, ...pv.slice(0, 2)].entries()) {
-    try {
-      const move = game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] })
-      if (move.captured) balance += (move.color === me ? 1 : -1) * worth[move.captured]
-      if (i === 1 && !move.captured) return false
-    } catch { return false }
-  }
-  return balance <= -2
+type Moment = { fen: string; san: string; best: boolean; loss: number; before: number; after: number; second?: number }
+
+/** Dobra žrtva: najbolji ili gotovo najbolji potez, pozicija nakon njega nije loša, a bez njega partija nije već dobivena. */
+export function isBrilliant({ fen, san, best, loss, before, after, second }: Moment): boolean {
+  if (loss > 0.02 || after < 0.45 || second === undefined) return false
+  const without = best ? second : before
+  if (without >= decided) return false
+  // U završnici žrtva mora biti jedini dobar potez.
+  if (isEndgame(fen) && !(best && before - second >= 0.1)) return false
+  return isSacrifice(fen, san)
 }
+
+const outcome = (points: number) => (points >= winning ? 2 : points > losing ? 1 : 0)
+
+/** Presudan potez: jedini koji čuva ishod, ili kazna za protivnikovu pogrešku koja ga mijenja. `earlier` je moja pozicija prije te pogreške. */
+export function isGreat({ fen, san, best, before, second }: Moment, earlier?: number): boolean {
+  // Kad je mat već na ploči, šah tjera na potez ili se figura uzima besplatno, potez je očit.
+  if (!best || second === undefined || before >= 1 || before < 0.4) return false
+  const game = new Chess(fen)
+  if (game.inCheck() || game.moves().length <= 2 || isFreeCapture(fen, san)) return false
+  if (before - second >= 0.1 && outcome(second) < outcome(before)) return true
+  const turned = earlier !== undefined && before - earlier >= 0.1 && outcome(before) > outcome(earlier)
+  return turned && before - second >= 0.05
+}
+
+/** Žrtve vrijedi provjeriti dublje: plitka analiza ih često ne razumije. */
+export const doubtful = (rows: Row[], fens: string[]) => rows.flatMap((r, i) => (r.label !== 'book' && r.before - r.after <= 0.25 && isSacrifice(fens[i], r.san) ? [i] : []))
 
 export function reviewRows(moves: string[], looks: Look[]): Row[] {
   const game = new Chess()
@@ -65,14 +82,15 @@ export function reviewRows(moves: string[], looks: Look[]): Row[] {
     const after = isBest ? before : Math.min(before, 1 - expected(looks[i + 1].cp))
     const loss = before - after
     const second = now.second === undefined ? undefined : expected(now.second)
-    const only = new Chess(fens[i]).moves().length === 1
     const recapture = i > 0 && played[i - 1].captured !== undefined && played[i - 1].to === move.to
     const slip = i > 0 ? rows[i - 1].before - rows[i - 1].after : 0
+    const moment: Moment = { fen: fens[i], san: move.san, best: isBest, loss, before, after, second }
+    const earlier = i > 0 ? 1 - rows[i - 1].before : undefined
     let label = byLoss(loss)
     if (i < book && loss < 0.1 && Math.abs(now.cp) < 10000) label = 'book'
-    else if (!only && loss <= 0.02 && after >= 0.5 && (second ?? 1) < 0.9 && sacrifice(fens[i], uci, looks[i + 1].pv)) label = 'brilliant'
-    else if (!only && isBest && !recapture && second !== undefined && before - second >= 0.15 && before >= 0.4) label = 'great'
-    else if (loss >= 0.1 && slip >= 0.1 && before >= 0.75 && after >= 0.45) label = 'miss'
+    else if (isBrilliant(moment)) label = 'brilliant'
+    else if (!recapture && isGreat(moment, earlier)) label = 'great'
+    else if (loss >= 0.1 && slip >= 0.1 && before >= winning && (earlier ?? 1) < winning && after >= losing) label = 'miss'
     rows.push({ san: move.san, label, before, after, accuracy: accuracyOf(before, after), best: now.best, white: move.color === 'w' ? after : 1 - after })
   }
   return rows

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Chess } from 'chess.js'
-import { reviewCalc } from '../src/calc.ts'
 import { classify } from '../src/classify.ts'
 import { gameStat, insights, lossAt, phaseOf, readStats } from '../src/insights.ts'
 import { commonPlans, listModels, toModel } from '../src/models.ts'
@@ -37,17 +36,6 @@ test('report averages only analysed moves and marks small samples', () => {
   assert.equal(found.trend.length, 2)
   assert.deepEqual([found.openings[0].n, found.openings[0].score, found.openings[0].small], [12, 1, false])
   assert.deepEqual(readStats({ getItem: () => '[{"id":1},null]' }), [])
-})
-
-test('calculation review finds the first reply that was overlooked', async () => {
-  const start = play('e4', 'e5')
-  // Pripremljene ocjene iz perspektive strane na potezu.
-  const table = { [start]: { cp: 30, best: 'g1f3' }, [play('e4', 'e5', 'Qh5')]: { cp: 40, best: 'b8c6' }, [play('e4', 'e5', 'Qh5', 'g6')]: { cp: 700, best: 'h5e5' } }
-  const review = await reviewCalc(start, ['Qh5'], ['Qh5', 'g6'], async (fen) => table[fen])
-  assert.equal(review.best, 'Nf3')
-  assert.deepEqual(review.candidates, [{ san: 'Qh5', cp: -40 }])
-  assert.deepEqual(review.missed, { ply: 1, expected: 'Nc6', assumed: 'g6', cost: 740 })
-  assert.deepEqual([review.endCp, review.verdict, review.next], [700, 'better', undefined])
 })
 
 test('model games prefer wins of your side and start at the shared position', () => {

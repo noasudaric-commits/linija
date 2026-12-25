@@ -3,6 +3,7 @@ import { transpositions } from './transpose'
 import Gaps from './Gaps.tsx'
 import Lines from './Lines.tsx'
 import Models from './Models.tsx'
+import type { Peek } from './peek.ts'
 import type { Model } from './models.ts'
 import { Chess } from 'chess.js'
 import Explorer from './Explorer.tsx'
@@ -18,6 +19,7 @@ type Props = {
   onChange: (repertoire: Repertoire) => void
   onTrain: (path: string[]) => void
   onModel: (model: Model) => void
+  onPeek: (peek: Peek | null) => void
 }
 
 function exists(repertoire: Repertoire, path: string[]) {
@@ -26,7 +28,7 @@ function exists(repertoire: Repertoire, path: string[]) {
 
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-export default function Study({ side, active, repertoire, onChange, onTrain, onModel }: Props) {
+export default function Study({ side, active, repertoire, onChange, onTrain, onModel, onPeek }: Props) {
   const [name, setName] = useState('')
   const [status, setStatus] = useState('')
   const { history, notes = {}, chapters = [] } = repertoire
@@ -43,7 +45,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
       {others.map((path) => (
         <button type="button" data-pane="moves" key={path.join(' ')} onClick={() => onChange({ ...repertoire, history: path })}>Same position by another move order: {path.join(' ')}</button>
       ))}
-      <Explorer active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} names={custom}
+      <Explorer onPeek={onPeek} active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} names={custom}
         onPlay={(san) => onChange({ ...repertoire, history: [...history, san], variations: addMove(repertoire.variations, history, san) })} />
       <div data-pane="lines">
       <Models fen={at(history)} side={side} onModel={onModel}

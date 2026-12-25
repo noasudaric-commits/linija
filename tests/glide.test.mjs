@@ -3,7 +3,6 @@ import test from 'node:test'
 import { Chess } from 'chess.js'
 import { difference } from '../src/glide.ts'
 import { motionLevel } from '../src/motion.ts'
-import { modes, readBest, runOver, survivalRating } from '../src/modes.ts'
 
 const place = (fen) => fen.split(' ')[0]
 const play = (fen, san) => { const g = new Chess(fen); g.move(san); return [place(fen), place(g.fen())] }
@@ -34,13 +33,4 @@ test('an unrelated position fades in instead of sliding', () => {
 
 test('motion follows the device unless chosen', () => {
   assert.deepEqual([motionLevel('auto', false), motionLevel('auto', true), motionLevel('full', true), motionLevel('off', false)], ['full', 'calm', 'full', 'off'])
-})
-
-test('survival gets harder every five puzzles and ends on the third miss', () => {
-  assert.deepEqual([0, 4, 5, 10, 15, 20, 99].map(survivalRating), [900, 900, 1200, 1500, 1800, 2100, 2100])
-  assert.equal(runOver({ solved: 9, missed: 2 }), false)
-  assert.equal(runOver({ solved: 0, missed: 3 }), true)
-  assert.equal(readBest({ getItem: () => 'x' }), 0)
-  assert.equal(readBest({ getItem: () => '7' }), 7)
-  assert.equal(new Set(modes.map((m) => m.id)).size, modes.length)
 })

@@ -9,6 +9,7 @@ import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
 import { saveFile } from './download'
 import { analyseCoverage, goalKey, readGoal } from './coverage.ts'
+import type { Peek } from './peek.ts'
 import type { Variations } from './variations'
 
 type Cache = Record<string, Stats>
@@ -16,9 +17,9 @@ const load = (): Cache => { try { return JSON.parse(localStorage.getItem('linija
 const ratingName = (x: string) => (x === '0' ? '<1000' : x === '2500' ? '2500+' : x)
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-type Props = { active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
+type Props = { onPeek: (peek: Peek | null) => void; active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
 
-export default function Explorer({ active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
+export default function Explorer({ onPeek, active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
   const [cache, setCache] = useState(load)
   const latest = useRef(cache)
   const stop = useRef(false)
@@ -140,7 +141,7 @@ export default function Explorer({ active, history, variations, side, covered, n
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
-      <Builder family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+      <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
     <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}

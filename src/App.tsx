@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { addMove, continuations, countMoves, removeMove, hasPath } from './variations'
 import {
@@ -25,8 +25,9 @@ import { lessonKey } from './lesson'
 import PuzzlePanel, { PuzzleMenu } from './PuzzlePanel'
 import { isSource, modeName, type Mode } from './modes.ts'
 import { nextScore, readScore, scoreKey } from './puzzles'
-import CalcPanel from './CalcPanel'
-import { after, type Calc } from './calc.ts'
+import { after, type Peek } from './peek.ts'
+import LineMoves from './LineMoves.tsx'
+import Badge from './Badge.tsx'
 import type { Model } from './models.ts'
 import GameReview from './GameReview.tsx'
 import { labels, reviewOf } from './gamereview.ts'
@@ -83,7 +84,7 @@ function loadWorkspace(): { workspace: RepertoireWorkspace; canSave: boolean } {
 
 function toSan(fen: string, pv: string[]) {
   const game = new Chess(fen)
-  return pv.slice(0, 7).map((m) => game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }).san).join(' ')
+  return pv.slice(0, 10).map((m) => game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }).san)
 }
 
 export default function App() {
@@ -108,12 +109,11 @@ export default function App() {
   const [fixing, setFixing] = useState('')
   const [checking, setChecking] = useState(false)
   const latestPuzzle = useRef<Puzzle | null>(null)
-  const [review, setReview] = useState<{ report: GameReport; ply: number } | null>(null)
+  const [review, setReview] = useState<{ report: GameReport; ply: number; /** Linija koju isprobavaš iz partije. */ extra?: string[] } | null>(null)
   const [, setReviewReady] = useState(0)
   const [tracking, setTracking] = useState('')
   const [fresh, setFresh] = useState(0)
-  const [calc, setCalc] = useState<Calc | null>(null)
-  if (calc && tab !== 'puzzle') setCalc(null)
+  const [peek, setPeek] = useState<Peek | null>(null)
   const [model, setModel] = useState<Model | null>(null)
   const shownPreview = tab === 'games' ? preview : null
   const [sub, setSub] = useState('moves')
@@ -164,14 +164,14 @@ export default function App() {
 
   const freeing = tab === 'board'
   const placing = freeing ? setup : null
-  const game = calc ? after(calc.fen, calc.line) : placing ? new Chess(placing.fen, { skipValidation: true }) : new Chess(freeing ? free.fen : puzzle?.fen)
+  const game = placing ? new Chess(placing.fen, { skipValidation: true }) : new Chess(freeing ? free.fen : puzzle?.fen)
   const training = tab === 'train' && trainOpen
   const choosing = tab === 'train' && !trainOpen
   const editing = tab === 'rep' && repOpen
   const playing = tab === 'play'
   const drillPath = drill.side === activeSide && (playing || hasPath(variations, drill.path)) ? drill.path : []
   const drillNode = playing ? {} : continuations(variations, drillPath)
-  if (!puzzle && !calc && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
+  if (!puzzle && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? [...review.report.moves.slice(0, review.ply), ...review.extra ?? []] : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
   if (training && slip) game.move(slip.san)
   // U gotovom otvaranju potez koji još nikad nisi vidio prvo se pokaže, a pita se tek u sljedećem krugu.
   const starter = training ? starterOf(activeSide, books[activeSide][0].name) : undefined
@@ -180,11 +180,14 @@ export default function App() {
   const more = starter && lessonNow!.learned === lessonNow!.total ? nextLesson(variations, starter, readLevel(localStorage)) : undefined
   const fen = game.fen()
   // Računanje: ploča stoji nekoliko poteza ranije, a potezi do zadatka crtaju se kao numerirane strelice.
-  const trail = !calc && puzzle?.best && puzzle.trail && solution !== puzzle.fen ? puzzle.trail.slice(-still || Infinity) : []
-  const view = calc ? after(calc.fen, calc.step === 'review' ? calc.line.slice(0, calc.shown) : []) : trail.length ? new Chess(trail[0].fen) : game
-  const blind = trail.length > 0 || calc !== null
-  const last = blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
-  const reviewed = tab === 'review' && review ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
+  const trail = puzzle?.best && puzzle.trail && solution !== puzzle.fen ? puzzle.trail.slice(-still || Infinity) : []
+  // Pregled vrijedi samo za poziciju na kojoj je otvoren; čim se ona promijeni, nestaje.
+  if (peek && peek.on !== fen) setPeek(null)
+  const peeking = peek && peek.on === fen ? after(peek.from, peek.line) : undefined
+  const view = peeking ?? (trail.length ? new Chess(trail[0].fen) : game)
+  const blind = trail.length > 0 || peeking !== undefined
+  const last = peeking ? peeking.history({ verbose: true }).at(-1) : blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
+  const reviewed = tab === 'review' && review && !review.extra?.length && !peeking ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
   const best = engineOn && !placing && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
@@ -195,7 +198,7 @@ export default function App() {
   const opponentTurn = (training || playing) && game.turn() !== activeSide
   /** Ploča samo prikazuje poziciju: figure se ne dižu i klik ne radi ništa. */
   const locked = tab === 'home' || tab === 'games' || tab === 'review' || choosing || (tab === 'rep' && !repOpen) || checking || punished || opponentTurn
-    || (calc !== null && calc.step !== 'pick' && calc.step !== 'line') || (tab === 'model' && (!model || game.turn() !== model.side))
+    || (tab === 'model' && (!model || game.turn() !== model.side))
     || (puzzle ? !puzzle.best : tab === 'puzzle')
 
   const legalMoves = selected && !placing
@@ -343,13 +346,30 @@ export default function App() {
   /** Otvara vrstu zadataka; `source` je tema, otvaranje ili popis unutar nje. */
   function openMode(next: Mode, source = '') {
     setMode(next); setWanted(source); setRound((n) => n + 1)
-    setPuzzle(null); setCalc(null); setSelected(null); setNote(''); setTab('puzzle')
+    setPuzzle(null); setSelected(null); setNote(''); setTab('puzzle')
   }
   const practise = (source: string) => openMode(isSource(source) ? 'games' : 'classic', source)
 
-  function startCalc(from: string) {
-    setSelected(null); setNote(''); setPuzzleFailed(true)
-    setCalc({ fen: from, step: 'pick', candidates: [], line: [], shown: 0 })
+  function stepReview(by: 1 | -1) {
+    if (!review) return
+    const { extra = [], ply, report } = review
+    if (extra.length) { if (by < 0) setReview({ ...review, extra: extra.slice(0, -1) }) }
+    else setReview({ ...review, ply: Math.max(0, Math.min(report.moves.length, ply + by)) })
+  }
+
+  /** Klik na potez u Stockfishovoj liniji odigra sve do njega; u repertoaru se potezi pritom spremaju. */
+  function playLine(line: string[]) {
+    if (editing) {
+      let path = history
+      let next = variations
+      for (const san of line) { next = addMove(next, path, san); path = [...path, san] }
+      goTo(path, next)
+    } else if (tab === 'review' && review) setReview({ ...review, extra: [...review.extra ?? [], ...line] })
+    else if (freeing) changeFree({ ...free, path: [...free.path.slice(0, free.at), ...line], at: free.at + line.length })
+    else {
+      changeFree({ fen, path: line, at: line.length })
+      openBoard()
+    }
   }
 
   const plies = useRef(0)
@@ -499,7 +519,7 @@ export default function App() {
     function onKey(event: KeyboardEvent) {
       if (tab === 'review' && review && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         event.preventDefault()
-        setReview({ ...review, ply: Math.max(0, Math.min(review.report.moves.length, review.ply + (event.key === 'ArrowRight' ? 1 : -1))) })
+        stepReview(event.key === 'ArrowRight' ? 1 : -1)
         return
       }
       if (!(editing || freeing) || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
@@ -678,13 +698,6 @@ export default function App() {
         move = promotion
       }
 
-      if (calc) {
-        setSelected(null)
-        if (calc.step === 'line') return setCalc({ ...calc, line: [...calc.line, move.san] })
-        const known = calc.candidates.includes(move.san)
-        if (!known && calc.candidates.length === 3) return setNote('Three candidates are enough. Enter one again to remove it.')
-        return setCalc({ ...calc, candidates: known ? calc.candidates.filter((san) => san !== move.san) : [...calc.candidates, move.san] })
-      }
       if (model && tab === 'model') {
         setSelected(null)
         const played = model.moves[model.ply]
@@ -784,7 +797,7 @@ export default function App() {
   }
 
   return (
-    <main className="chess-page" data-set={look.set} data-bare={tab === 'home' || choosing || (tab === 'rep' && !repOpen) || (tab === 'games' && !preview) || undefined} data-compact={editing || training || tab === 'puzzle' || undefined}>
+    <main className="chess-page" data-set={look.set} data-bare={tab === 'home' || choosing || (tab === 'rep' && !repOpen) || (tab === 'games' && !preview) || undefined} data-compact={editing || training || tab === 'puzzle' || tab === 'review' || undefined}>
       <header className="top">
       <h1>Linija</h1>
       <nav className="tabs" aria-label="Main menu">
@@ -834,16 +847,12 @@ export default function App() {
           const same = (a: { from: string; to: string }) => a.from === markFrom && a.to === to
           setMarks({ fen, list: drawn.some(same) ? drawn.filter((a) => !same(a)) : [...drawn, { from: markFrom, to, color: '#e8862b' }] })
         }} data-feedback={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined} aria-label="Chessboard">
-        <Arrows flipped={side === 'b'} arrows={[
+        <Arrows flipped={side === 'b'} arrows={peeking ? [] : [
           ...drawn,
-          ...(calc?.step === 'pick' ? calc.candidates : []).map((san) => ({ ...after(calc!.fen, []).move(san), color: '#1f66e5' })),
-          ...(calc?.step === 'line' || calc?.step === 'judge' ? after(calc.fen, calc.line).history({ verbose: true }).map((m, i) => ({ from: m.from, to: m.to, color: i % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })) : []),
-          ...(calc?.review && calc.shown === 0 ? [{ ...after(calc.fen, []).move(calc.review.best), color: '#1f66e5' }] : []),
-          ...(calc?.review?.missed && calc.shown === calc.review.missed.ply ? [{ ...after(calc.fen, calc.line.slice(0, calc.shown)).move(calc.review.missed.expected), color: '#c5281c' }] : []),
           ...(reviewed?.best && !['best', 'great', 'brilliant', 'book'].includes(reviewed.label) ? [{ from: reviewed.best.slice(0, 2), to: reviewed.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...trail.map(({ move }, i) => ({ from: move.slice(0, 2), to: move.slice(2, 4), color: (trail.length - i) % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })),
           ...(shownPreview ? [...shownPreview.expected.map((san) => ({ san, color: '#1f66e5' })), { san: shownPreview.played, color: '#c5281c' }].flatMap(({ san, color }) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color }))) : []),
-          ...(!calc && puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
+          ...(puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...(training && slip ? hint === slip.fen ? [slip.bestSan] : [] : training && (teach || hint === `${activeSide} ${drillPath.join(' ')}`) ? Object.keys(drillNode) : editing && !puzzle ? nextMoves : []).flatMap((san) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color: '#1f66e5' }))),
           ...(best && !training && !playing && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
         ]} />
@@ -861,6 +870,7 @@ export default function App() {
                 type="button"
                 data-square={square}
                 className={`square ${light ? 'light' : 'dark'} ${last && (last.from === square || last.to === square) ? 'last' : ''} ${piece?.type === 'k' && piece.color === view.turn() && view.inCheck() ? 'check' : ''}`}
+                style={reviewed && last && (last.from === square || last.to === square) ? { '--mark': labels[reviewed.label][2] } as CSSProperties : undefined}
                 aria-label={piece ? `${square} ${pieces[piece.color][piece.type]}` : square}
                 aria-pressed={selected === square}
                 onClick={() => clickSquare(square)}
@@ -872,7 +882,7 @@ export default function App() {
                     onPointerDown={(event) => { if (movable) startDrag(event, { press: !placing, held: selected === square, lift: () => setSelected(square), out: placing ? () => { setSetup({ ...placing, fen: erase(placing.fen, square) }); setSelected(null) } : undefined }) }}
                   />
                 )}
-                {reviewed && last?.to === square && <span className="badge" style={{ background: labels[reviewed.label][2] }} title={labels[reviewed.label][1]}>{labels[reviewed.label][0]}</span>}
+                {reviewed && last?.to === square && <Badge key={review!.ply} label={reviewed.label} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
                 {isLegal && !blind && <span className="move-dot" aria-hidden="true" />}
                 {row === 7 && <small className="file-label">{files[col]}</small>}
                 {col === 0 && <small className="rank-label">{rank}</small>}
@@ -885,8 +895,8 @@ export default function App() {
       {(playing || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side} me={base} />}
       <div className="board-bar">
         {(editing || (tab === 'review' && review)) && <>
-          <button type="button" className="step" disabled={editing ? !history.length : !review!.ply} onClick={() => { if (editing) goTo(history.slice(0, -1)); else setReview({ ...review!, ply: review!.ply - 1 }) }}><Icon name="back" />Back</button>
-          <button type="button" className="step" disabled={editing ? !nextMove : review!.ply >= review!.report.moves.length} onClick={() => { if (editing) goTo([...history, nextMove]); else setReview({ ...review!, ply: review!.ply + 1 }) }}>Next<Icon name="next" /></button>
+          <button type="button" className="step" disabled={editing ? !history.length : !review!.ply && !review!.extra?.length} onClick={() => { if (editing) goTo(history.slice(0, -1)); else stepReview(-1) }}><Icon name="back" />Back</button>
+          <button type="button" className="step" disabled={editing ? !nextMove : review!.ply >= review!.report.moves.length || Boolean(review!.extra?.length)} onClick={() => { if (editing) goTo([...history, nextMove]); else stepReview(1) }}>Next<Icon name="next" /></button>
         </>}
         {freeing && !placing && <>
           <button type="button" className="step" disabled={!free.at} onClick={() => stepFree(free.at - 1)}><Icon name="back" />Back</button>
@@ -922,7 +932,7 @@ export default function App() {
       {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
       {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>Training</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: calc ? 'Full calculation' : modeName(mode), model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
+        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
         {tab !== 'games' && !choosing && !placing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
         {!note && teach && <p role="status">New move: play {teach}. The arrow shows it.</p>}
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
@@ -932,7 +942,7 @@ export default function App() {
         <ol className="lines">
           {best.lines.map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
-            return <li key={line.pv[0]}><b>{Math.abs(cp) >= 10000 ? 'mate' : (cp / 100).toFixed(1)}</b> {toSan(fen, line.pv)}</li>
+            return <li key={line.pv[0]}><b>{Math.abs(cp) >= 10000 ? 'mate' : `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${Math.abs(cp / 100).toFixed(1)}`}</b><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={playLine} /></li>
           })}
         </ol>
       )}
@@ -958,9 +968,8 @@ export default function App() {
           }}
         />
       )}
-      {tab === 'puzzle' && calc && <CalcPanel calc={calc} onChange={(next) => { setSelected(null); setCalc(next) }} onClose={() => { setCalc(null); setSelected(null); setNote('') }} />}
       {tab === 'review' && review && (
-        <GameReview key={review.report.id} report={review.report} ply={review.ply} onPly={(ply) => setReview({ ...review, ply })} onReady={() => setReviewReady((n) => n + 1)}
+        <GameReview key={review.report.id} report={review.report} ply={review.ply} extra={review.extra ?? []} onPly={(ply) => setReview({ ...review, ply, extra: undefined })} fen={fen} onPeek={setPeek} onLine={(ply, extra) => setReview({ ...review, ply, extra })} onReady={() => setReviewReady((n) => n + 1)}
           onRetry={(p) => { setMode('games'); setWanted('own'); openPuzzle(p) }} onClose={() => { setNote(''); setTab('games') }} />
       )}
       {tab === 'model' && model && (
@@ -979,9 +988,9 @@ export default function App() {
           </div>
         </section>
       )}
-      {tab === 'puzzle' && !calc && (
-        <PuzzlePanel key={`${mode} ${wanted} ${round}`} mode={mode} onMode={openMode} wanted={wanted} puzzle={puzzle}
-          onCalc={startCalc} still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} failed={puzzleFailed} books={filled} onPuzzle={openPuzzle}
+      {tab === 'puzzle' && (
+        <PuzzlePanel key={`${mode} ${wanted} ${round}`} mode={mode} wanted={wanted} puzzle={puzzle}
+          still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} failed={puzzleFailed} books={filled} onPuzzle={openPuzzle}
           onSolution={() => { if (puzzle) { setSolution(puzzle.fen); scorePuzzle(false) } }}
           onRetry={() => { setPuzzle(puzzleStart); setSolution(''); setPuzzleFailed(true); setNote('Try again.') }}
           onGames={() => { setPuzzle(null); setNote(''); setTab('games') }} />
@@ -1080,6 +1089,7 @@ export default function App() {
           key={activeSide}
           side={activeSide}
           active={sub === 'moves' && !puzzle}
+          onPeek={setPeek}
           repertoire={repertoires[activeSide]}
           onChange={(next) => {
             if (next.history !== history && next.notes === repertoires[activeSide].notes && next.chapters === repertoires[activeSide].chapters) goTo(next.history, next.variations)

@@ -30,7 +30,8 @@ test('mate, black moves and counts are handled from the mover perspective', () =
   const rows = reviewRows(['f3', 'e5', 'g4', 'Qh4#'], [look(20, 'e2e4'), look(60, 'e7e5'), look(-60, 'g1h3'), look(10000, 'd8h4', { second: 100 }), look(-10000, '')])
   assert.equal(rows[2].label, 'blunder')
   assert.equal(rows[2].after, 0)
-  assert.equal(rows[3].label, 'great')
+  // Mat u jednom je najbolji potez, ali nije pohvala.
+  assert.equal(rows[3].label, 'best')
   assert.equal(rows[3].white, 0)
   assert.equal(rows[3].accuracy > 99.9, true)
   const [white, black] = [summary(rows, 'w'), summary(rows, 'b')]

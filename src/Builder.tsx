@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Chess } from 'chess.js'
 import { analyse } from './engine'
 import { candidates, expected, explain, reason, suggest, type Sort } from './candidates'
+import { peekable, type Peek } from './peek.ts'
 import { plural } from './plural.ts'
 import { games, percent, type Result, type Stats } from './explorer.ts'
 
@@ -35,13 +36,13 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 
 type Props = {
   fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
-  stats?: Stats; masters?: Stats; peers: boolean; active: boolean; reach?: number; onPlay: (san: string) => void
+  stats?: Stats; masters?: Stats; peers: boolean; active: boolean; reach?: number; onPlay: (san: string) => void; onPeek: (peek: Peek | null) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay }: Props) {
+export default function Builder({ fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay, onPeek }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -82,7 +83,8 @@ export default function Builder({ fen, family, side, covered, band, costs, names
         const few = r.n !== undefined && r.n < 100
         return (
           <button type="button" className="candidate" key={r.san} data-mine={r.mine || undefined} onClick={() => onPlay(r.san)}
-            title={r.mine ? 'In your repertoire: play it' : 'Play and add to your repertoire'}>
+            {...peekable(() => onPeek({ on: fen, from: fen, line: [r.san] }), () => onPeek(null))}
+            aria-description={r.mine ? 'In your repertoire: play it' : 'Play and add to your repertoire'}>
             <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{short(names[r.san] || r.name)}{few && ' (few games)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
             <span className="masters">{share(r.masters)}</span>
             {peers && <span>{share(r.share)}</span>}
@@ -92,6 +94,7 @@ export default function Builder({ fen, family, side, covered, band, costs, names
           </button>
         )
       })}
+      {shown.length > 0 && <p className="saved touch-tip">Hold a move to preview it on the board.</p>}
       {rows.length > shown.length && <button type="button" className="quiet" onClick={() => setAll(true)}>Show all ({rows.length})</button>}
       {!rows.length && !over && !problem && <div className="loading" role="status" aria-label="Looking for moves">{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>}
       {!rows.length && (over || problem) && <p>{over ? 'The game is over.' : problem}</p>}

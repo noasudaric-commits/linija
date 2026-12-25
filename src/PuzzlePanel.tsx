@@ -11,14 +11,14 @@ import { epd } from './explorer.ts'
 import { openings as names } from './openings'
 import { Chess } from 'chess.js'
 import Icon from './Icon'
-import { bestKey, isSource, lives, modes, readBest, runOver, survivalRating, type Mode, type Run } from './modes.ts'
-import { angleName, downloadDaily, downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
+import { isSource, modes, type Mode } from './modes.ts'
+import { angleName, downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
 
 // Preuzeti puzzle čekaju u redu, da Lichess ne dobiva zahtjev za svaki.
 const queue: Record<string, Puzzle[]> = {}
 
 type Props = {
-  mode: Mode; onMode: (mode: Mode) => void; wanted: string; onCalc: (fen: string) => void
+  mode: Mode; wanted: string
   puzzle: Puzzle | null; start: string; score: Score; failed: boolean; books: Parked[]
   still: number; onStill: (plies: number) => void
   onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
@@ -66,12 +66,10 @@ export function PuzzleMenu({ open, mode, onMode }: { open: boolean; mode: Mode; 
   )
 }
 
-export default function PuzzlePanel({ mode, onMode, wanted, onCalc, puzzle, start, score, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
+export default function PuzzlePanel({ mode, wanted, puzzle, start, score, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
   const [{ own, stats }, setMine] = useState(readMine)
   const [theme, setTheme] = useState(() => (wanted && !isSource(wanted) ? wanted : 'mix'))
   const [mine, setMineSource] = useState(() => (isSource(wanted) ? wanted : 'own'))
-  const [run, setRun] = useState<Run>({ solved: 0, missed: 0 })
-  const [record, setRecord] = useState(() => readBest(localStorage))
   const [book, setBook] = useState(0)
   const source = mode === 'classic' ? theme : mode === 'repertoire' ? `book ${book}` : mode === 'games' ? mine : mode
   const [lesson, setLesson] = useState(() => readLesson(localStorage, new Date()))
@@ -93,25 +91,18 @@ export default function PuzzlePanel({ mode, onMode, wanted, onCalc, puzzle, star
   }
 
   async function next(from: string) {
-    const run_ = ++ticket.current
+    const run = ++ticket.current
     // Spori odgovor prijašnjeg izbora ne smije zamijeniti novi zadatak.
-    const give = (found: Puzzle) => { if (run_ === ticket.current) onPuzzle(found) }
+    const give = (found: Puzzle) => { if (run === ticket.current) onPuzzle(found) }
     setStatus('')
-    if (from === 'daily') {
-      try {
-        setStatus('Loading today’s puzzle…')
-        const found = await downloadDaily()
-        setStatus('')
-        give(found)
-      } catch (error) { setStatus(error instanceof Error ? error.message : 'The puzzle could not be loaded.') }
-      return
-    }
     if (from === 'lesson') {
       try {
         let today = readLesson(localStorage, new Date()) ?? lesson
         if (!today || today.day !== new Date().toDateString()) {
           setStatus('Preparing today’s lesson…')
-          today = await buildLesson(own, openings.map(openingAngle), local ? (angle) => downloadPuzzles(angle, score.rating) : async () => [], new Date())
+          // Iza vlastitih pozicija dolaze teme u kojima griješiš, a tek bez njih otvaranja.
+          const weak = personalSources(own, stats, openings).themes.map((t) => t.angle)
+          today = await buildLesson(own, weak.length ? weak : openings.map(openingAngle), local ? (angle) => downloadPuzzles(angle, score.rating) : async () => [], new Date())
           keep(today)
           setStatus('')
         }
@@ -171,17 +162,13 @@ export default function PuzzlePanel({ mode, onMode, wanted, onCalc, puzzle, star
       return
     }
     try {
-      const level = survivalRating(run.solved)
-      const key = from === 'survival' ? `survival ${level}` : from
-      if (!queue[key]?.length) {
+      if (!queue[from]?.length) {
         setStatus('Loading puzzles…')
-        queue[key] = await (from === 'survival' ? downloadPuzzles('mix', level) : downloadPuzzles(from === 'calc' ? 'mix' : from, score.rating))
+        queue[from] = await downloadPuzzles(from, score.rating)
       }
-      const found = queue[key].shift()
+      const found = queue[from].shift()
       setStatus('')
-      if (!found || run_ !== ticket.current) return
-      onPuzzle(found)
-      if (from === 'calc') onCalc(found.fen)
+      if (found) give(found)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'The puzzles could not be loaded.')
     }
@@ -200,38 +187,11 @@ export default function PuzzlePanel({ mode, onMode, wanted, onCalc, puzzle, star
     if (finished && lesson) void Promise.resolve().then(() => keep({ ...lesson, done: lesson.done + 1 }))
   }, [finished, lesson])
   const complete = source === 'lesson' && lesson !== null && lesson.done >= lesson.puzzles.length
-  // Poruke o učitavanju završavaju s „…”, a poruke o greškama točkom.
-  const stuck = !puzzle && status !== '' && !status.endsWith('…')
   const empty = mode === 'games' && mine === 'own' && !own.length
 
-  // Survival: svaki zadatak broji se jednom (novi zadatak briše ishod), a nakon točnog rješenja sam dolazi sljedeći.
-  const survival = mode === 'survival'
-  const ended = runOver(run)
-  const outcome = survival && puzzle ? failed ? 'missed' : over ? 'solved' : '' : ''
-  useEffect(() => {
-    if (!outcome) return
-    void Promise.resolve().then(() => {
-      setRun((now) => ({ ...now, [outcome]: now[outcome] + 1 }))
-      if (outcome === 'solved' && run.solved + 1 > record) {
-        setRecord(run.solved + 1)
-        try { localStorage.setItem(bestKey, String(run.solved + 1)) } catch { /* rekord vrijedi do osvježavanja */ }
-      }
-    })
-  }, [outcome, start]) // eslint-disable-line react-hooks/exhaustive-deps
-  const flowing = survival && Boolean(over) && !failed && !ended
-  useEffect(() => {
-    if (!flowing) return
-    const timer = setTimeout(() => void next('survival'), 1000)
-    return () => clearTimeout(timer)
-  }, [flowing, start]) // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <section className="variation-panel" aria-label="Puzzles">
-      {survival && <div className="run">
-        <span className="lives" role="img" aria-label={`${lives - run.missed} of ${lives} tries left`}>{Array.from({ length: lives }, (_, i) => <i key={i} data-lost={i >= lives - run.missed || undefined} />)}</span>
-        <span><b>{run.solved}</b> solved</span><span>Best {record}</span>
-      </div>}
-      {survival && ended && <div className="notice"><p className="lead">{run.solved === record && record > 0 ? 'Your best run so far.' : 'The run is over.'}</p><p>You solved {run.solved} before the third miss. The ones you missed come back under From your games, in the mix.</p>
-        <button type="button" className="primary" onClick={() => onMode('survival')}>New run</button></div>}
       {mode === 'classic' && <label className="field">Theme
         <select value={theme} onChange={(e) => { setTheme(e.target.value); void next(e.target.value) }}>
           {!themes.some(([id]) => id === theme) && <option value={theme}>{angleName(theme)}</option>}
@@ -255,29 +215,23 @@ export default function PuzzlePanel({ mode, onMode, wanted, onCalc, puzzle, star
       {puzzle?.why && <p className="why">{puzzle.why}</p>}
       {puzzle && !puzzle.why && !puzzle.rating && <p className="why">From your game{over ? `: you played ${puzzle.played}` : ''}.</p>}
       <div className="move-toolbar">
-        {mode === 'daily' ? <>
-          {over && <button type="button" className="primary" onClick={() => onMode('classic')}>More puzzles</button>}
-          {stuck && <button type="button" onClick={() => next(source)}>Try again</button>}
-        </> : !survival ? <button type="button" className={over ? 'primary' : undefined} onClick={() => next(source)} disabled={empty || complete || (mode === 'repertoire' && !books.length)}>Next puzzle</button>
-          : !ended && (failed || stuck) && <button type="button" className="primary" onClick={() => next(source)}>{puzzle ? 'Continue' : 'Try again'}</button>}
+        <button type="button" className={over ? 'primary' : undefined} onClick={() => next(source)} disabled={empty || complete || (mode === 'repertoire' && !books.length)}>Next puzzle</button>
         <button type="button" disabled={!puzzle?.best} onClick={onSolution}>Show solution</button>
-        {puzzle && !survival && (failed || over) && <button type="button" onClick={onRetry}>Retry</button>}
-        {puzzle?.best && !survival && mode !== 'daily' && <button type="button" className="quiet" onClick={() => onCalc(puzzle.fen)}>Full calculation</button>}
+        {puzzle && (failed || over) && <button type="button" onClick={onRetry}>Retry</button>}
       </div>
       {source === 'me' && !stats.length && <div className="notice"><p>For now this mix only uses your openings. Analyse your games to add your mistakes and weak themes.</p><button type="button" onClick={onGames}>Analyse games</button></div>}
       {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Today’s lesson is done' : 'Daily lesson'}</b><span>{lesson.done} of {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
-      {mode === 'daily' && over && <p>{failed ? 'Done for today.' : 'Solved at the first try.'} A new puzzle comes tomorrow.</p>}
-      {!survival && <dl className="facts">
+      <dl className="facts">
         <div><dt>Your rating</dt><dd>{score.rating}</dd></div>
         <div><dt>Streak</dt><dd>{score.streak}</dd></div>
         <div><dt>Solved</dt><dd>{score.solved}/{score.solved + score.failed}</dd></div>
-      </dl>}
+      </dl>
       {over && puzzle.rating && <p>Difficulty {puzzle.rating}{themes.some(([id]) => puzzle.themes?.includes(id)) && `. Themes: ${themes.filter(([id]) => puzzle.themes?.includes(id)).map(([, l]) => l).join(', ')}`}</p>}
-      {!survival && mode !== 'daily' && <label className="field">Visualisation
+      <label className="field">Visualisation
         <select value={still} onChange={(e) => onStill(Number(e.target.value))}>
           <option value={0}>Off</option><option value={2}>2 moves ahead</option><option value={4}>4 moves ahead</option>
         </select>
-      </label>}
+      </label>
       {still > 0 && puzzle?.best && <p>{puzzle.trail ? 'The board stays still. Imagine the numbered arrows in order, then click the start and target square of your move.' : 'This puzzle has no earlier moves, so the board is shown as usual.'}</p>}
     </section>
   )

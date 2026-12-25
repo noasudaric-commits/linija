@@ -12,10 +12,10 @@ export function readLesson(storage: Pick<Storage, 'getItem'>, today: Date): Less
   } catch { return null }
 }
 
-/** Do pet vlastitih pogrešaka, ostatak iz tvojih otvaranja pa miješano. Izvor koji ne odgovori se preskače. */
+/** Najprije vlastite pogreške, ostatak iz tema u kojima griješiš ili tvojih otvaranja. Izvor koji ne odgovori se preskače. */
 export async function buildLesson(own: Puzzle[], angles: string[], load: (angle: string) => Promise<Puzzle[]>, today: Date, random = Math.random): Promise<Lesson> {
   const mix = <T,>(list: T[]) => list.map((item) => ({ item, at: random() })).sort((a, b) => a.at - b.at).map(({ item }) => item)
-  const puzzles = mix(own).slice(0, 5)
+  const puzzles = mix(own).slice(0, lessonSize)
   let problem: unknown
   for (const angle of [...mix(angles).slice(0, 2), 'mix']) {
     const missing = lessonSize - puzzles.length
