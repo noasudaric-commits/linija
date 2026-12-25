@@ -29,7 +29,7 @@ export function openingLines(root: Variations): Opening[] {
       game.undo()
     }
   }
-  walk(root, [], 'Ostalo')
+  walk(root, [], 'Other')
   const found = [...groups.values()].sort((a, b) => b.lines.length - a.lines.length)
   known.set(root, found)
   return found

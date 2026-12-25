@@ -28,10 +28,10 @@ test('personal stream mixes own mistakes, openings and weak themes and says why'
   const pick = (turn, retries = {}, seen = []) => nextPersonal(sources, retries, seen, turn, load, day)
   assert.deepEqual((await Promise.all([0, 1, 2, 4].map((t) => pick(t)))).map((x) => x.fen), ['own1', 'Italian_Game', 'fork', 'Sicilian_Defense'])
   assert.equal((await pick(0, {}, ['own1'])).fen, 'own2')
-  assert.match((await pick(2)).why, /Propuštena vilica: u tvojim partijama 3 puta/)
+  assert.match((await pick(2)).why, /Missed fork: 3 times in your games/)
   const back = await pick(1, { z: { puzzle: p('z'), step: 0, due: 5 } })
   assert.equal(back.fen, 'z')
-  assert.match(back.why, /promašio/)
+  assert.match(back.why, /missed this one before/)
 })
 
 test('without sources there is nothing, and a network failure is reported', async () => {

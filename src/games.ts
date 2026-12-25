@@ -81,10 +81,10 @@ export type Site = 'Lichess' | 'Chess.com'
 /** Zadnjih 50 partija s Lichessa ili zadnja dva mjeseca s partijama na Chess.comu. */
 export async function downloadGames(site: Site, user: string, load: typeof fetch = fetch): Promise<string> {
   const get = async (url: string) => {
-    const response = await load(url).catch(() => { throw new Error(`${site} nije dostupan. Provjeri internet.`) })
+    const response = await load(url).catch(() => { throw new Error(`${site} is not reachable. Check your internet connection.`) })
     if (response.ok) return response
-    throw new Error(response.status === 404 ? `${site}: nema korisnika s tim imenom.`
-      : response.status === 429 ? `${site}: previše zahtjeva, pričekaj minutu.` : `${site}: greška ${response.status}.`)
+    throw new Error(response.status === 404 ? `${site}: there is no user with that name.`
+      : response.status === 429 ? `${site}: too many requests, wait a minute.` : `${site}: error ${response.status}.`)
   }
   const name = encodeURIComponent(user.trim().toLowerCase())
   if (site === 'Lichess') return (await get(`https://lichess.org/api/games/user/${name}?max=50`)).text()

@@ -38,6 +38,6 @@ test('a foreign or cancelled return never asks for a token', async () => {
   globalThis.fetch = async () => assert.fail('ne smije zvati Lichess')
   location.search = '?code=kod&state=tudji'
   await finishLogin()
-  assert.match(loginProblem(), /nije započeta ovdje/)
+  assert.match(loginProblem(), /was not started here/)
   assert.equal(localStorage.getItem('linija:token'), null)
 })

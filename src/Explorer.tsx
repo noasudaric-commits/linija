@@ -1,27 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
-import { login, loginProblem, logout, readAccount, readToken, tokenKey } from './account'
+import { login, loginProblem, readToken } from './account'
 import Builder from './Builder'
 import { allRatings, allSpeeds, fetchStats, filterText, games, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
 import Autofill from './Autofill.tsx'
 import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
 import { saveFile } from './download'
-import { analyseCoverage, goalKey, readGoal, under } from './coverage.ts'
+import { analyseCoverage, goalKey, readGoal } from './coverage.ts'
 import type { Variations } from './variations'
 
 type Cache = Record<string, Stats>
 const load = (): Cache => { try { return JSON.parse(localStorage.getItem('linija:stats') ?? '{}') } catch { return {} } }
+const ratingName = (x: string) => (x === '0' ? '<1000' : x === '2500' ? '2500+' : x)
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-type Props = { active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; answered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
+type Props = { active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
 
-export default function Explorer({ active, history, variations, side, covered, answered, names, onPlay, onGrow, onOpen }: Props) {
+export default function Explorer({ active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
   const [cache, setCache] = useState(load)
   const latest = useRef(cache)
   const stop = useRef(false)
-  const [token, setToken] = useState(readToken)
-  const [account, setAccount] = useState(readAccount)
+  const [token] = useState(readToken)
+  const [asked, setAsked] = useState('')
   const [filter, setFilter] = useState(() => readFilter(localStorage.getItem('linija:filter')))
   const [problem, setProblem] = useState('')
   const [status, setStatus] = useState('')
@@ -33,7 +34,6 @@ export default function Explorer({ active, history, variations, side, covered, a
   const [goal, setGoal] = useState(() => readGoal(localStorage))
   // Izračun ne ovisi o trenutnoj poziciji, pa listanje poteza ne čeka na njega.
   const report = useMemo(() => analyseCoverage(variations, side, (path) => cache[statsKey(token ? filter : null, at(path))], goal), [variations, side, cache, token, filter, goal])
-  const finished = covered.filter((san) => { const { gaps, missing } = under([...history, san], report.gaps, report.missing); return !gaps && !missing })
   const masters = cache[statsKey(null, fen)]
   const stats = cache[statsKey(source, fen)]
   // Majstori i tvoj rejting dolaze sami, jedan za drugim; nakon greške čeka da korisnik nešto promijeni.
@@ -50,10 +50,8 @@ export default function Explorer({ active, history, variations, side, covered, a
     return () => { alive = false; clearTimeout(timer) }
   }, [active, local, wanted, problem, fen, filter, token])
 
-  function changeFilter(kind: keyof Filter, id: string) {
-    const list = filter[kind].includes(id) ? filter[kind].filter((x) => x !== id) : [...filter[kind], id]
-    if (!list.length) return
-    const next = readFilter(JSON.stringify({ ...filter, [kind]: list }))
+  function changeFilter(change: Partial<Filter>) {
+    const next = readFilter(JSON.stringify({ ...filter, ...change }))
     setFilter(next)
     setProblem('')
     try { localStorage.setItem('linija:filter', JSON.stringify(next)) } catch { /* izbor vrijedi do osvježavanja */ }
@@ -62,7 +60,7 @@ export default function Explorer({ active, history, variations, side, covered, a
   function store(next: Cache) {
     latest.current = next
     setCache(next)
-    try { localStorage.setItem('linija:stats', JSON.stringify(next)) } catch { setStatus('Nema mjesta za spremanje statistike.') }
+    try { localStorage.setItem('linija:stats', JSON.stringify(next)) } catch { setStatus('There is no room left to save statistics.') }
   }
 
   /** Jedna pozicija, s razmakom koji Lichess podnosi. */
@@ -101,16 +99,16 @@ export default function Explorer({ active, history, variations, side, covered, a
       for (let count = 1; !stop.current; count++) {
         const { missing } = analyseCoverage(variations, side, lookup, goal)
         if (!missing.length) break
-        setStatus(`Preuzimam ${count}. poziciju, poznato je još ${missing.length - 1}.`)
+        setStatus(`Downloading position ${count}, ${missing.length - 1} more known.`)
         const f = at(missing[0])
         const found = await fetchStats(f, source, token.trim())
         store({ ...latest.current, [statsKey(source, f)]: found })
         // Lichess ograničava broj zahtjeva po računu.
         if (missing.length > 1) await new Promise((r) => setTimeout(r, 1500))
       }
-      setStatus(stop.current ? 'Zaustavljeno. Preuzeto je spremljeno.' : 'Statistika je potpuna.')
+      setStatus(stop.current ? 'Stopped. What was downloaded is saved.' : 'Statistics are complete.')
     } catch (error) {
-      setStatus(error instanceof Error ? `${error.message} Preuzeto je spremljeno, pa možeš nastaviti.` : 'Preuzimanje nije uspjelo.')
+      setStatus(error instanceof Error ? `${error.message} What was downloaded is saved, so you can continue.` : 'The download failed.')
     }
     setBusy(false)
   }
@@ -119,45 +117,47 @@ export default function Explorer({ active, history, variations, side, covered, a
   return (
     <>
     <div data-pane="moves">
+      <div className="ratings" role="group" aria-label="Show what players of this rating play">
+        {allRatings.map((x) => <button type="button" key={x} aria-pressed={Boolean(token) && filter.ratings.includes(x)} onClick={() => { if (token) changeFilter({ ratings: [x] }); else setAsked(ratingName(x)) }}>{ratingName(x)}</button>)}
+      </div>
       {token ? (
-        <details className="filter">
-          <summary>{filterText(filter)}</summary>
-          <fieldset><legend>Rejting</legend>{allRatings.map((x) => <label key={x}><input type="checkbox" checked={filter.ratings.includes(x)} onChange={() => changeFilter('ratings', x)} />{x === '0' ? 'do 999' : x === '2500' ? '2500+' : x}</label>)}</fieldset>
-          <fieldset><legend>Tempo</legend>{Object.entries(allSpeeds).map(([x, label]) => <label key={x}><input type="checkbox" checked={filter.speeds.includes(x)} onChange={() => changeFilter('speeds', x)} />{label}</label>)}</fieldset>
-        </details>
-      ) : local && <p className="filter">Baza majstora. <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess za svoj rejting</button></p>}
-      {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Pokušaj ponovno</button>{token && <button type="button" className="quiet" onClick={() => void login()}>Poveži Lichess</button>}</p>
-        : stats && !games(stats) && <p className="filter">Za ovu poziciju nema partija.</p>}
-      <Builder fen={fen} side={side} covered={covered} answered={answered} finished={finished} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
+        <div className="ratings speeds" role="group" aria-label="Time control">
+          {Object.entries(allSpeeds).map(([x, label]) => <button type="button" key={x} aria-pressed={filter.speeds.includes(x)} onClick={() => {
+            const speeds = filter.speeds.includes(x) ? filter.speeds.filter((s) => s !== x) : [...filter.speeds, x]
+            if (speeds.length) changeFilter({ speeds })
+          }}>{label}</button>)}
+        </div>
+      ) : local && (
+        <div className="connect" data-asked={asked || undefined}>
+          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : 'You see master games. Pick a rating to see what players of that level play.'}</p>
+          {asked && <button type="button" className="primary" onClick={() => void login()}>Sign in with Lichess</button>}
+        </div>
+      )}
+      {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
+      {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
+        : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
+      <Builder fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>
     <div data-pane="stats">
     <Coverage variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
       onGoal={(next) => { setGoal(next); try { localStorage.setItem(goalKey, String(next)) } catch { /* vrijedi do osvježavanja */ } }} />
     <details open>
-      <summary>Statistika za cijeli repertoar</summary>
-      <p>{token ? filterText(filter) : 'Baza majstora'}</p>
-      {loginProblem() && <p>{loginProblem()}</p>}
+      <summary>Statistics for the whole repertoire</summary>
+      <p>{token ? filterText(filter) : 'Master games'}</p>
       {local ? (
-        <>
         <div className="move-toolbar">
-          {token
-            ? <button type="button" onClick={() => { void logout(); setToken(''); setAccount('') }}>Odspoji Lichess{account && ` (${account})`}</button>
-            : <button type="button" onClick={() => void login()}>Poveži Lichess</button>}
-          {busy ? <button type="button" onClick={() => { stop.current = true }}>Zaustavi</button> : <button type="button" onClick={() => void download()}>Preuzmi za cijeli repertoar</button>}
-          <button type="button" onClick={() => saveFile('linija-statistika.json', JSON.stringify(cache))}>Izvezi statistiku</button>
+          {busy ? <button type="button" onClick={() => { stop.current = true }}>Stop</button> : <button type="button" onClick={() => void download()}>Download for the whole repertoire</button>}
+          <button type="button" onClick={() => saveFile('linija-statistics.json', JSON.stringify(cache))}>Export statistics</button>
         </div>
-        {!token && <input type="password" aria-label="Token s Lichessa" placeholder="Ili zalijepi token s Lichessa pa pritisni Enter"
-          onKeyDown={(e) => { if (e.key === 'Enter') { const value = e.currentTarget.value.trim(); localStorage.setItem(tokenKey, value); setToken(value); setProblem('') } }} />}
-        </>
-      ) : <p>Ova stranica ne može zvati Lichess: preuzmi statistiku u lokalnoj verziji i uvezi datoteku.</p>}
-      <label className="file-button">Uvezi statistiku
+      ) : <p>This page cannot contact Lichess. Import a statistics file instead.</p>}
+      <label className="file-button">Import statistics
         <input type="file" accept=".json" onChange={async (e) => {
           try {
             const data: Cache = JSON.parse((await e.target.files?.[0]?.text()) ?? '')
             if (!Object.values(data).every((s) => Array.isArray(s.moves) && Number.isFinite(games(s)))) throw new Error()
             store({ ...latest.current, ...data })
-            setStatus('Statistika je uvezena.')
-          } catch { setStatus('Datoteka nije ispravna.') }
+            setStatus('Statistics imported.')
+          } catch { setStatus('That file is not valid.') }
         }} />
       </label>
       <p role="status">{status}</p>

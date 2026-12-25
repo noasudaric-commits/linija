@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isMe, readMe, saveMe } from '../src/me.ts'
+import { isMe, linkMe, readMe } from '../src/me.ts'
 
 function memory(data = {}) { return { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v } } }
 
-test('only confirmed names and the connected account are followed', () => {
-  const store = memory({ 'linija:player': '{"user":"Magnus","site":"Chess.com"}' })
+test('one linked name per site is followed, together with the signed-in account', () => {
+  const store = memory()
   assert.deepEqual(readMe(store), [])
-  assert.deepEqual(saveMe(store, 'magnus ', true), [{ user: 'magnus', site: 'Chess.com' }])
+  linkMe(store, 'Chess.com', ' magnus ')
+  linkMe(store, 'Lichess', 'first')
+  assert.deepEqual(linkMe(store, 'Lichess', 'second'), [{ user: 'magnus', site: 'Chess.com' }, { user: 'second', site: 'Lichess' }])
   assert.equal(isMe(readMe(store), 'MAGNUS'), true)
   assert.equal(isMe(readMe(store), 'hikaru'), false)
-  assert.deepEqual(saveMe(store, 'Magnus', false), [])
-  assert.deepEqual(readMe(memory({ 'linija:account': 'Igrac', 'linija:me': 'oštećeno' })), [{ user: 'Igrac', site: 'Lichess' }])
+  assert.deepEqual(linkMe(store, 'Chess.com', ''), [{ user: 'second', site: 'Lichess' }])
+  assert.deepEqual(readMe(memory({ 'linija:account': 'Igrac', 'linija:me': 'damaged' })), [{ user: 'Igrac', site: 'Lichess' }])
 })

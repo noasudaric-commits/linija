@@ -39,11 +39,11 @@ test('daily limit and skipping hold the backlog back', () => {
 
 test('explanations state only what the position shows', () => {
   const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-  assert.equal(idea(start, 'e4'), 'zauzima središte')
+  assert.equal(idea(start, 'e4'), 'takes the centre')
   assert.equal(idea(start, 'a3'), '')
-  assert.equal(idea('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'Nf3'), 'razvija skakača i napada pješaka na e5')
-  assert.equal(idea('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'exd5'), 'uzima pješaka i zauzima središte')
-  assert.equal(idea('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', 'Qxf7#'), 'matira')
+  assert.equal(idea('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'Nf3'), 'develops the knight and attacks the pawn on e5')
+  assert.equal(idea('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'exd5'), 'captures a pawn and takes the centre')
+  assert.equal(idea('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', 'Qxf7#'), 'gives checkmate')
   const row = { san: 'e4', name: '', mine: false, cp: 30, share: 0.46, score: 0.54, n: 5000 }
-  assert.equal(reason(start, row, [row]), 'Zašto e4: zauzima središte, po Stockfishu je najbolji, igra se u 46% partija i donosi ti 54% bodova.')
+  assert.equal(reason(start, row, [row]), 'Why e4: takes the centre, it is Stockfish’s top choice, it is played in 46% of games and it scores 54%.')
 })

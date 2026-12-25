@@ -10,7 +10,7 @@ test('coverage is weighted by how often a reply is played', () => {
 
 test('own results are counted by colour and opening', () => {
   const pgn = '[Event "a"]\n[White "ja"]\n[Black "x"]\n[Result "1-0"]\n\n1. e4 c5 1-0\n\n[Event "b"]\n[White "x"]\n[Black "Ja"]\n[Result "1/2-1/2"]\n\n1. e4 c5 1/2-1/2\n'
-  assert.deepEqual(summarize(pgn, 'ja').map((s) => [s.name, s.n, s.wins, s.draws]), [['Ukupno', 2, 1, 1], ['Bijelima', 1, 1, 0], ['Crnima', 1, 0, 1], ['Sicilian Defense (bijeli)', 1, 1, 0], ['Sicilian Defense (crni)', 1, 0, 1]])
+  assert.deepEqual(summarize(pgn, 'ja').map((s) => [s.name, s.n, s.wins, s.draws]), [['Total', 2, 1, 1], ['As White', 1, 1, 0], ['As Black', 1, 0, 1], ['Sicilian Defense (white)', 1, 1, 0], ['Sicilian Defense (black)', 1, 0, 1]])
 })
 
 test('progress counts only your positions', async () => {

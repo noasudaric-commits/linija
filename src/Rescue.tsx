@@ -13,10 +13,10 @@ export default class Rescue extends Component<{ children: ReactNode }, { failed:
     if (!this.state.failed) return this.props.children
     return (
       <main className="chess-page">
-        <h1>Nešto je pošlo po zlu</h1>
-        <p>Tvoje linije nisu obrisane. Preuzmi kopiju pa osvježi stranicu.</p>
-        <button type="button" onClick={() => saveFile('linija-spas.json', rescueCopy(localStorage.getItem(storageKey) ?? '{}', { training: readCards(localStorage), ...readExtras(localStorage) }))}>Preuzmi kopiju</button>
-        <button type="button" onClick={() => location.reload()}>Osvježi</button>
+        <h1>Something went wrong</h1>
+        <p>Your lines have not been deleted. Download a copy, then reload the page.</p>
+        <button type="button" onClick={() => saveFile('linija-rescue.json', rescueCopy(localStorage.getItem(storageKey) ?? '{}', { training: readCards(localStorage), ...readExtras(localStorage) }))}>Download a copy</button>
+        <button type="button" onClick={() => location.reload()}>Reload</button>
       </main>
     )
   }

@@ -32,37 +32,37 @@ export function suggest(rows: Row[]): Row | undefined {
   return rated.filter((r) => r.cp! >= top - 30).sort((a, b) => (b.share ?? b.masters ?? 0) - (a.share ?? a.masters ?? 0) || b.cp! - a.cp!)[0]
 }
 
-const objects = { p: 'pješaka', n: 'skakača', b: 'lovca', r: 'topa', q: 'damu', k: 'kralja' }
+const objects = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 
 /** Što potez radi na ploči; samo ono što se može provjeriti iz pozicije. */
 export function idea(fen: string, san: string): string {
   const game = new Chess(fen)
   const move = game.move(san)
-  if (game.isCheckmate()) return 'matira'
+  if (game.isCheckmate()) return 'gives checkmate'
   const found: string[] = []
-  if (move.isKingsideCastle() || move.isQueensideCastle()) found.push('sklanja kralja i uključuje topa')
-  if (move.captured) found.push(`uzima ${objects[move.captured]}`)
-  if (move.promotion) found.push('promovira pješaka')
-  if (game.inCheck()) found.push('daje šah')
-  if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(move.to)) found.push('zauzima središte')
+  if (move.isKingsideCastle() || move.isQueensideCastle()) found.push('castles the king to safety')
+  if (move.captured) found.push(`captures a ${objects[move.captured]}`)
+  if (move.promotion) found.push('promotes a pawn')
+  if (game.inCheck()) found.push('gives check')
+  if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(move.to)) found.push('takes the centre')
   const home = move.color === 'w' ? '1' : '8'
-  if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === home && move.to[1] !== home) found.push(`razvija ${objects[move.piece]}`)
+  if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === home && move.to[1] !== home) found.push(`develops the ${objects[move.piece]}`)
   const enemy = move.color === 'w' ? 'b' : 'w'
   // Napad vrijedi spomenuti samo ako je figura nebranjena ili vrjednija od napadača.
   const target = game.board().flat().filter((p) => p && p.color === enemy && p.type !== 'k' && game.attackers(p.square, move.color).includes(move.to) &&
     (worth[p.type] > worth[game.get(move.to)!.type] || !game.attackers(p.square, enemy).length)).sort((a, b) => worth[b!.type] - worth[a!.type])[0]
-  if (target) found.push(`napada ${objects[target.type]} na ${target.square}`)
-  return found.slice(0, 2).join(' i ')
+  if (target) found.push(`attacks the ${objects[target.type]} on ${target.square}`)
+  return found.slice(0, 2).join(' and ')
 }
 
 export function reason(fen: string, row: Row, rows: Row[]): string {
   const top = Math.max(...rows.map((r) => r.cp ?? -Infinity))
   const parts = [
     idea(fen, row.san),
-    row.cp === undefined ? '' : row.cp >= top - 5 ? 'po Stockfishu je najbolji' : `po Stockfishu je ${((top - row.cp) / 100).toFixed(1).replace('.', ',')} slabiji od najboljeg`,
-    row.share ? `igra se u ${Math.round(row.share * 100)}% partija` : '',
-    row.score !== undefined && (row.n ?? 0) >= 100 ? `donosi ti ${Math.round(row.score * 100)}% bodova` : '',
+    row.cp === undefined ? '' : row.cp >= top - 5 ? 'it is Stockfish’s top choice' : `it is ${((top - row.cp) / 100).toFixed(1)} behind Stockfish’s top choice`,
+    row.share ? `it is played in ${Math.round(row.share * 100)}% of games` : '',
+    row.score !== undefined && (row.n ?? 0) >= 100 ? `it scores ${Math.round(row.score * 100)}%` : '',
   ].filter(Boolean)
-  return parts.length ? `Zašto ${row.san}: ${parts.join(', ').replace(/, ([^,]*)$/, ' i $1')}.` : ''
+  return parts.length ? `Why ${row.san}: ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : ''
 }

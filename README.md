@@ -1,26 +1,27 @@
 # Linija
 
-Besplatna aplikacija za šahovski repertoar na hrvatskom. Radi u pregledniku, na računalu i mobitelu, i bez interneta.
+A free chess repertoire app that runs in your browser, on a computer or phone, and offline: https://noasudaric-commits.github.io/linija/
 
-- **Repertoar:** više imenovanih repertoara, predloženi potezi s ocjenom Stockfisha, statistikom i uspjehom, vlastiti nazivi varijacija.
-- **Trening:** ponavljanje s razmacima i dnevnom granicom.
-- **Partije:** dohvat s Lichessa ili Chess.coma, mjesta gdje skrećeš s repertoara i pogreške.
-- **Zadaci:** tvoje pogreške, Lichessovi zadaci i računanje na mirnoj ploči.
+- **Repertoire:** any number of repertoires for White and Black. Play moves on the board and they are saved. See what masters and players of a chosen rating play, with Stockfish evaluations.
+- **Training:** spaced repetition of the repertoire you choose. The opponent sometimes makes a mistake for you to punish.
+- **Games:** link Lichess and Chess.com, review games move by move and see where you leave your repertoire.
+- **Puzzles:** classic Lichess puzzles, positions from your repertoire and mistakes from your own games.
+- **Play:** a bot from about 800 to 3000.
 
-Podaci ostaju u tvojem pregledniku. Pojedinosti su u [politici privatnosti](PRIVATNOST.md).
+Your data stays in your browser. See the [privacy policy](PRIVATNOST.md).
 
-## Pokretanje
+## Development
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Provjera: `npm run lint`, `npm run build` i `node --experimental-strip-types --test tests/*.mjs`.
-Mapa `dist` radi na svakom statičnom poslužitelju s HTTPS-om.
+Checks: `npm run lint`, `npm run build` and `node --experimental-strip-types --test tests/*.mjs`.
+The `dist` folder works on any static HTTPS host.
 
-## Licenca
+## Licence
 
-Linija je slobodan softver pod licencom [GNU GPL v3](LICENSE) ili novijom. Dijelovi drugih autora i njihove licence navedeni su u [IZVORI.md](IZVORI.md).
+Linija is free software under the [GNU GPL v3](LICENSE) or later. Parts by other authors are listed in [IZVORI.md](IZVORI.md).
 
-Linija nije povezana s Lichessom ni Chess.comom i oni je ne podržavaju.
+Linija is not affiliated with or endorsed by Lichess or Chess.com.

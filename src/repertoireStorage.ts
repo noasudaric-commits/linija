@@ -52,14 +52,14 @@ function parseRepertoire(snapshot: unknown): Repertoire {
     !Array.isArray(snapshot.history) ||
     !validateVariations(snapshot.variations, new Chess())
   ) {
-    throw new Error('Neispravan format spremljenog repertoara.')
+    throw new Error('Invalid saved repertoire format.')
   }
 
   const history: string[] = []
   let branch = snapshot.variations
   for (const san of snapshot.history) {
     if (typeof san !== 'string' || !Object.hasOwn(branch, san)) {
-      throw new Error('Spremljena pozicija nedostaje u repertoaru.')
+      throw new Error('The saved position is missing from the repertoire.')
     }
     history.push(san)
     branch = branch[san]
@@ -68,13 +68,13 @@ function parseRepertoire(snapshot: unknown): Repertoire {
   const result: Repertoire = { history, variations: snapshot.variations }
   const { notes, chapters } = snapshot
   if (notes !== undefined) {
-    if (!isRecord(notes) || !Object.values(notes).every((v) => typeof v === 'string')) throw new Error('Neispravni komentari.')
+    if (!isRecord(notes) || !Object.values(notes).every((v) => typeof v === 'string')) throw new Error('Invalid notes.')
     result.notes = notes as Record<string, string>
   }
   if (chapters !== undefined) {
     const valid = Array.isArray(chapters) && chapters.every((c) => isRecord(c) && typeof c.name === 'string' &&
       Array.isArray(c.path) && c.path.every((san) => typeof san === 'string'))
-    if (!valid) throw new Error('Neispravna poglavlja.')
+    if (!valid) throw new Error('Invalid chapters.')
     result.chapters = chapters as Repertoire['chapters']
   }
   return result
@@ -87,7 +87,7 @@ export function readWorkspace(storage: Pick<Storage, 'getItem'>): RepertoireWork
 
 export function parseWorkspace(raw: string): RepertoireWorkspace {
   const snapshot: unknown = JSON.parse(raw)
-  if (!isRecord(snapshot)) throw new Error('Neispravan format spremljenog repertoara.')
+  if (!isRecord(snapshot)) throw new Error('Invalid saved repertoire format.')
 
   if (snapshot.version === 1) {
     const workspace = emptyWorkspace()
@@ -100,7 +100,7 @@ export function parseWorkspace(raw: string): RepertoireWorkspace {
     (snapshot.activeSide !== 'w' && snapshot.activeSide !== 'b') ||
     !isRecord(snapshot.repertoires)
   ) {
-    throw new Error('Nepoznat format spremljenog repertoara.')
+    throw new Error('Unknown saved repertoire format.')
   }
 
   const workspace: RepertoireWorkspace = {
@@ -112,13 +112,13 @@ export function parseWorkspace(raw: string): RepertoireWorkspace {
   }
   const { names, others } = snapshot
   if (names !== undefined) {
-    if (!isRecord(names) || !Object.values(names).every((v) => typeof v === 'string')) throw new Error('Neispravni nazivi repertoara.')
+    if (!isRecord(names) || !Object.values(names).every((v) => typeof v === 'string')) throw new Error('Invalid repertoire names.')
     workspace.names = names
   }
   if (others !== undefined) {
-    if (!Array.isArray(others)) throw new Error('Neispravan popis repertoara.')
+    if (!Array.isArray(others)) throw new Error('Invalid repertoire list.')
     workspace.others = others.map((o: unknown) => {
-      if (!isRecord(o) || typeof o.name !== 'string' || (o.side !== 'w' && o.side !== 'b')) throw new Error('Neispravan popis repertoara.')
+      if (!isRecord(o) || typeof o.name !== 'string' || (o.side !== 'w' && o.side !== 'b')) throw new Error('Invalid repertoire list.')
       return { name: o.name, side: o.side, repertoire: parseRepertoire(o.repertoire) }
     })
   }

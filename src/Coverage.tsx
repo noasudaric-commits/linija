@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { branches, goals, type analyseCoverage } from './coverage.ts'
-import { croatian, plural } from './croatian'
+import { plural } from './plural.ts'
 import { Chess } from 'chess.js'
 import { epd } from './explorer.ts'
 import { moveText } from './lines.ts'
@@ -12,7 +12,7 @@ type Props = {
   onGoal: (goal: number) => void; onOpen: (path: string[]) => void
 }
 
-const nameOf = (path: string[]) => { const game = new Chess(); let name = ''; for (const san of path) { game.move(san); name = openings[epd(game.fen())] ?? name } return croatian(name) }
+const nameOf = (path: string[]) => { const game = new Chess(); let name = ''; for (const san of path) { game.move(san); name = openings[epd(game.fen())] ?? name } return name }
 
 export default function Coverage({ variations, side, report, goal, onGoal, onOpen }: Props) {
   const [all, setAll] = useState(false)
@@ -22,18 +22,18 @@ export default function Coverage({ variations, side, report, goal, onGoal, onOpe
 
   return (
     <div className="coverage">
-      <span><b>Pokrivenost repertoara</b><b>{unknown ? 'najmanje ' : ''}{Math.floor(done * 100)}%</b></span>
+      <span><b>Repertoire coverage</b><b>{unknown ? 'at least ' : ''}{Math.floor(done * 100)}%</b></span>
       <span className="meter"><i style={{ width: `${done * 100}%` }} /></span>
-      <label>Cilj: odgovor na sve što srećeš barem u svakoj <select value={goal} onChange={(e) => onGoal(Number(e.target.value))}>
-        {goals.map((n) => <option key={n} value={n}>{n}.</option>)}
-      </select> partiji</label>
-      {unknown > 0 && <small>Nedostaje statistika: {plural(unknown, 'pozicija', 'pozicije', 'pozicija')}. Preuzmi je gumbom ispod.</small>}
-      {!unknown && !gaps.length && <p><b>Cilj je ispunjen.</b> Za dublju pripremu odaberi veći broj.</p>}
-      {shown.length > 0 && <div><h3>Rupe, od najčešće</h3>
-        {shown.map((g) => <button type="button" className="row" key={[...g.path, g.reply].join(' ')} onClick={() => onOpen(g.path)}><span className="san"><b>{moveText([...g.path, g.reply])}</b><small>{nameOf([...g.path, g.reply])}</small></span><span>svaka {Math.round(1 / g.reach)}. partija</span></button>)}
-        {gaps.length > shown.length && <button type="button" className="quiet" onClick={() => setAll(true)}>Prikaži sve ({gaps.length})</button>}</div>}
-      <div><h3>Grane</h3>
-        {branches(variations, side, report).map((b) => <button type="button" className="row" key={b.path.join(' ')} onClick={() => onOpen(b.path)}><span className="san"><b>{moveText(b.path)}</b><small>{nameOf(b.path)}</small></span><span>{b.missing ? 'nema podataka' : b.gaps ? plural(b.gaps, 'rupa', 'rupe', 'rupa') : '✓ Gotovo'}</span></button>)}</div>
+      <label>Goal: an answer to everything you meet at least once in <select value={goal} onChange={(e) => onGoal(Number(e.target.value))}>
+        {goals.map((n) => <option key={n} value={n}>{n}</option>)}
+      </select> games</label>
+      {unknown > 0 && <small>Statistics are missing for {plural(unknown, 'position', 'positions')}. Download them below.</small>}
+      {!unknown && !gaps.length && <p><b>Goal reached.</b> Pick a higher number to prepare deeper.</p>}
+      {shown.length > 0 && <div><h3>Replies you have not covered, most common first</h3>
+        {shown.map((g) => <button type="button" className="row" key={[...g.path, g.reply].join(' ')} onClick={() => onOpen(g.path)}><span className="san"><b>{moveText([...g.path, g.reply])}</b><small>{nameOf([...g.path, g.reply])}</small></span><span>1 in {Math.round(1 / g.reach)} games</span></button>)}
+        {gaps.length > shown.length && <button type="button" className="quiet" onClick={() => setAll(true)}>Show all ({gaps.length})</button>}</div>}
+      <div><h3>Branches</h3>
+        {branches(variations, side, report).map((b) => <button type="button" className="row" key={b.path.join(' ')} onClick={() => onOpen(b.path)}><span className="san"><b>{moveText(b.path)}</b><small>{nameOf(b.path)}</small></span><span>{b.missing ? 'no data' : b.gaps ? `${b.gaps} to add` : '✓ Done'}</span></button>)}</div>
     </div>
   )
 }

@@ -9,8 +9,8 @@ export type Row = { san: string; label: Label; before: number; after: number; ac
 
 /** Znak, naziv i boja oznake. Znakovi su uobičajeni šahovski, boje su Linijine. */
 export const labels: Record<Label, [string, string, string]> = {
-  brilliant: ['!!', 'Briljantan', '#a06bff'], great: ['!', 'Sjajan', '#4f7cff'], best: ['★', 'Najbolji', '#1f8fe0'], excellent: ['▲', 'Odličan', '#4aa3c7'], good: ['●', 'Dobar', '#7f97a8'],
-  book: ['≡', 'Knjiški', '#8d7bb0'], inaccuracy: ['?!', 'Nepreciznost', '#e0b13a'], mistake: ['?', 'Pogreška', '#e8893a'], miss: ['×', 'Propuštena prilika', '#e06a8a'], blunder: ['??', 'Gruba pogreška', '#d8453a'],
+  brilliant: ['!!', 'Brilliant', '#a06bff'], great: ['!', 'Great', '#4f7cff'], best: ['★', 'Best', '#1f8fe0'], excellent: ['▲', 'Excellent', '#4aa3c7'], good: ['●', 'Good', '#7f97a8'],
+  book: ['≡', 'Book', '#8d7bb0'], inaccuracy: ['?!', 'Inaccuracy', '#e0b13a'], mistake: ['?', 'Mistake', '#e8893a'], miss: ['×', 'Miss', '#e06a8a'], blunder: ['??', 'Blunder', '#d8453a'],
 }
 
 /** Očekivani bodovi od 0 do 1 po Lichessovoj formuli; mat je siguran ishod. */

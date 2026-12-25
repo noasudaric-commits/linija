@@ -1,4 +1,4 @@
-import { accountKey, playerKey } from './account.ts'
+import { accountKey } from './account.ts'
 import type { Site } from './games.ts'
 
 export type Me = { user: string; site: Site }
@@ -17,11 +17,11 @@ export function readMe(storage: Read): Me[] {
 
 export const isMe = (list: Me[], user: string) => list.some((m) => same(m.user, user))
 
-/** Potvrđuje ili uklanja ime s kojim su partije zadnji put dohvaćene. */
-export function saveMe(storage: Read & Pick<Storage, 'setItem'>, user: string, on: boolean): Me[] {
-  let site: Site = 'Lichess'
-  try { const last = JSON.parse(storage.getItem(playerKey) ?? 'null'); if (valid(last) && same(last.user, user)) site = last.site } catch { /* ostaje Lichess */ }
-  const rest = readMe(storage).filter((m) => !(same(m.user, user) && (!on || m.site === site)))
-  storage.setItem(meKey, JSON.stringify(on ? [...rest, { user: user.trim(), site }] : rest))
+/** Povezuje jedno ime po stranici; prazno ime ga odspaja. */
+export function linkMe(storage: Read & Pick<Storage, 'setItem'>, site: Site, user: string): Me[] {
+  let saved: Me[] = []
+  try { const list = JSON.parse(storage.getItem(meKey) ?? '[]'); if (Array.isArray(list)) saved = list.filter(valid) } catch { /* nema potvrđenih */ }
+  const rest = saved.filter((m) => m.site !== site)
+  storage.setItem(meKey, JSON.stringify(user.trim() ? [...rest, { user: user.trim(), site }] : rest))
   return readMe(storage)
 }

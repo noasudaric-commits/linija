@@ -21,7 +21,7 @@ export const challenge = async (verifier: string) => base64url(new Uint8Array(aw
 export async function login() {
   // Preglednik na običnoj http adresi (osim localhosta) ne daje kriptografiju potrebnu za prijavu.
   if (!globalThis.crypto?.subtle) {
-    await ask('Prijava preko Lichessa radi samo na sigurnoj adresi (https) ili na računalu preko localhosta. Partije možeš dohvatiti i bez prijave, upisom korisničkog imena.', ['U redu'])
+    await ask('Connecting to Lichess only works on a secure address (https) or on localhost. You can still load games by typing a username.', ['OK'])
     return
   }
   const pending = { verifier: random(), state: random() }
@@ -40,22 +40,22 @@ export async function finishLogin() {
   try {
     const pending = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null')
     sessionStorage.removeItem(pendingKey)
-    if (!query.has('code')) throw new Error('Prijava je otkazana.')
-    if (!pending || pending.state !== query.get('state')) throw new Error('Prijava nije započeta ovdje. Pokušaj ponovno.')
+    if (!query.has('code')) throw new Error('The sign-in was cancelled.')
+    if (!pending || pending.state !== query.get('state')) throw new Error('The sign-in was not started here. Try again.')
     const signal = AbortSignal.timeout(10000)
     const reply = await fetch('https://lichess.org/api/token', { method: 'POST', signal, body: new URLSearchParams({
       grant_type: 'authorization_code', code: query.get('code')!, code_verifier: pending.verifier, redirect_uri: returnTo(), client_id: client,
     }) })
     const token = reply.ok ? (await reply.json()).access_token : ''
-    if (typeof token !== 'string' || !token) throw new Error('Lichess nije potvrdio prijavu. Pokušaj ponovno.')
+    if (typeof token !== 'string' || !token) throw new Error('Lichess did not confirm the sign-in. Try again.')
     const account = await fetch('https://lichess.org/api/account', { signal, headers: { Authorization: `Bearer ${token}` } })
     const name = account.ok ? (await account.json()).username : ''
-    if (typeof name !== 'string' || !name) throw new Error('Lichess nije vratio korisničko ime.')
+    if (typeof name !== 'string' || !name) throw new Error('Lichess did not return a username.')
     localStorage.setItem(tokenKey, token)
     localStorage.setItem(accountKey, name)
     localStorage.setItem(playerKey, JSON.stringify({ user: name, site: 'Lichess' }))
   } catch (error) {
-    problem = error instanceof Error && error.name === 'Error' ? error.message : 'Prijava nije uspjela. Provjeri internet.'
+    problem = error instanceof Error && error.name === 'Error' ? error.message : 'The sign-in failed. Check your internet connection.'
   }
 }
 

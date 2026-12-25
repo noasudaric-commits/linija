@@ -12,12 +12,12 @@ export type GameStat = {
 export const version = 2
 
 export const statsKey = 'linija:analysis'
-export const phaseNames: Record<Phase, string> = { opening: 'Otvaranje', middlegame: 'Središnjica', endgame: 'Završnica' }
+export const phaseNames: Record<Phase, string> = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' }
 /** Naziv pogreške i tema zadataka kojom se vježba. */
 export const kindNames: Record<Kind, [string, string]> = {
-  hanging: ['Ostavljena figura', 'hangingPiece'], missedFork: ['Propuštena vilica', 'fork'], missedPin: ['Propušteno vezivanje', 'pin'], missedDiscovery: ['Propušten otkriveni napad', 'discoveredAttack'],
-  missedMate: ['Propušten mat', 'mateIn2'], allowedMate: ['Dopušten mat', 'defensiveMove'], badTrade: ['Loša izmjena', 'hangingPiece'], missedCapture: ['Propušten dobitak materijala', 'hangingPiece'],
-  lostMaterial: ['Dopušten gubitak materijala', 'defensiveMove'], thrown: ['Ispuštena prednost', 'own'], other: ['Ostale pogreške', 'own'],
+  hanging: ['Hanging piece', 'hangingPiece'], missedFork: ['Missed fork', 'fork'], missedPin: ['Missed pin', 'pin'], missedDiscovery: ['Missed discovered attack', 'discoveredAttack'],
+  missedMate: ['Missed mate', 'mateIn2'], allowedMate: ['Allowed mate', 'defensiveMove'], badTrade: ['Bad trade', 'hangingPiece'], missedCapture: ['Missed win of material', 'hangingPiece'],
+  lostMaterial: ['Allowed loss of material', 'defensiveMove'], thrown: ['Lost advantage', 'own'], other: ['Other mistakes', 'own'],
 }
 
 const clamp = (cp: number) => Math.max(-1000, Math.min(1000, cp))

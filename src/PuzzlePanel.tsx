@@ -4,19 +4,22 @@ import { readStats } from './insights.ts'
 import { isMe, readMe } from './me.ts'
 import { nextPersonal, personalSources, readRetries, seenKey } from './personal'
 import { buildLesson, lessonKey, readLesson, type Lesson } from './lesson'
-import { croatian } from './croatian'
-import { openingLines } from './lines.ts'
+import { openingLines, moveText } from './lines.ts'
+import type { Parked } from './library.ts'
+import { repertoireSlip } from './slips.ts'
+import { epd } from './explorer.ts'
+import { openings as names } from './openings'
+import { Chess } from 'chess.js'
 import { angleName, downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
-import type { Variations } from './variations'
 
 // Preuzeti puzzle čekaju u redu, da Lichess ne dobiva zahtjev za svaki.
 const queue: Record<string, Puzzle[]> = {}
 
 type Props = {
   wanted: string; onCalc: () => void
-  puzzle: Puzzle | null; start: string; score: Score; failed: boolean; roots: Variations[]
+  puzzle: Puzzle | null; start: string; score: Score; failed: boolean; books: Parked[]
   still: number; onStill: (plies: number) => void
-  onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
+  onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onClear: () => void; onGames: () => void
 }
 
 /** Kad su vlastita imena poznata, tuđe partije koje si pregledavao ne ulaze u osobni niz. */
@@ -32,40 +35,69 @@ function readSeen(): string[] {
   try { const saved = JSON.parse(localStorage.getItem(seenKey) ?? '[]'); return Array.isArray(saved) ? saved : [] } catch { return [] }
 }
 
-export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, failed, roots, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
+type Kind = 'classic' | 'repertoire' | 'mine'
+const kinds: [Kind, string][] = [['classic', 'Classic'], ['repertoire', 'Repertoire'], ['mine', 'My puzzles']]
+
+/** Pozicija do koje repertoar često dolazi, a protivnik je u njoj upravo pogriješio. */
+async function fromBook(book: Parked): Promise<Puzzle | undefined> {
+  const slip = await repertoireSlip(book.repertoire.variations, book.side)
+  if (!slip) return undefined
+  const game = new Chess()
+  let name = ''
+  const trail = slip.path.map((san) => { const m = game.move(san); name = names[epd(m.after)] ?? name; return { fen: m.before, move: m.from + m.to } })
+  return {
+    fen: slip.fen, best: slip.best, played: '', last: slip.uci.slice(0, 4), trail: [...trail, { fen: slip.before, move: slip.uci.slice(0, 4) }].slice(-4),
+    why: `From “${book.name}”${name && `, ${name}`}. After ${moveText(slip.path)} your opponent played ${slip.san}, ${slip.label === 'mistake' ? 'a mistake' : 'an inaccuracy'}. Find the best answer.`,
+  }
+}
+
+export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onClear, onGames }: Props) {
   const [{ own, stats }, setMine] = useState(readMine)
-  const [source, setSource] = useState(() => (wanted ? wanted : puzzle && !puzzle.rating ? 'own' : 'me'))
+  const [kind, setKind] = useState<Kind>(() => (wanted ? ['me', 'lesson', 'own'].includes(wanted) ? 'mine' : 'classic' : own.length ? 'mine' : 'classic'))
+  const [theme, setTheme] = useState(() => (wanted && !['me', 'lesson', 'own'].includes(wanted) ? wanted : 'mix'))
+  const [mine, setMineSource] = useState(() => (['me', 'lesson', 'own'].includes(wanted) ? wanted : 'own'))
+  const [book, setBook] = useState(0)
+  const source = kind === 'classic' ? theme : kind === 'repertoire' ? `book ${book}` : mine
   const [lesson, setLesson] = useState(() => readLesson(localStorage, new Date()))
   const [status, setStatus] = useState('')
-  const openings = useMemo(() => [...new Set(roots.flatMap((root) => openingLines(root).map((o) => o.name)))].filter((n) => n !== 'Ostalo'), [roots])
+  const openings = useMemo(() => [...new Set(books.flatMap((b) => openingLines(b.repertoire.variations).map((o) => o.name)))].filter((n) => n !== 'Other'), [books])
   const local = !window.claude
   const started = useRef(false)
   const turn = useRef(0)
+  const ticket = useRef(0)
 
   function keep(next: Lesson) {
     setLesson(next)
     try { localStorage.setItem(lessonKey, JSON.stringify(next)) } catch { /* lekcija vrijedi do osvježavanja */ }
   }
 
+  function show(found: Puzzle, give: (puzzle: Puzzle) => void) {
+    try { localStorage.setItem(seenKey, JSON.stringify([found.fen, ...readSeen().filter((f) => f !== found.fen)].slice(0, 300))) } catch { /* redoslijed vrijedi do osvježavanja */ }
+    give(found)
+  }
+
   async function next(from: string) {
+    const run = ++ticket.current
+    // Spori odgovor prijašnjeg izbora ne smije zamijeniti novi zadatak.
+    const give = (found: Puzzle) => { if (run === ticket.current) onPuzzle(found) }
     setStatus('')
     if (from === 'lesson') {
       try {
         let today = readLesson(localStorage, new Date()) ?? lesson
         if (!today || today.day !== new Date().toDateString()) {
-          setStatus('Slažem današnju lekciju…')
+          setStatus('Preparing today’s lesson…')
           today = await buildLesson(own, openings.map(openingAngle), local ? (angle) => downloadPuzzles(angle, score.rating) : async () => [], new Date())
           keep(today)
           setStatus('')
         }
         const found = today.puzzles[today.done]
-        if (found) onPuzzle(found)
-      } catch (error) { setStatus(error instanceof Error ? error.message : 'Lekcija nije složena.') }
+        if (found) give(found)
+      } catch (error) { setStatus(error instanceof Error ? error.message : 'The lesson could not be prepared.') }
       return
     }
     if (from === 'me') {
       try {
-        setStatus('Biram zadatak za tebe…')
+        setStatus('Choosing a puzzle for you…')
         const seen: string[] = readSeen()
         // Analiza u pozadini možda je u međuvremenu dodala nove pogreške.
         const { own, stats } = readMine()
@@ -75,35 +107,61 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
           if (!queue[angle]?.length) queue[angle] = await downloadPuzzles(angle, score.rating)
           return queue[angle].shift()
         }, Date.now())
-        setStatus(found ? '' : 'Za osobni niz dodaj otvaranja u repertoar ili analiziraj svoje partije.')
+        setStatus(found ? '' : 'Add openings to a repertoire or analyse your games first.')
         if (!found) return
-        try { localStorage.setItem(seenKey, JSON.stringify([found.fen, ...seen.filter((f) => f !== found.fen)].slice(0, 300))) } catch { /* redoslijed vrijedi do osvježavanja */ }
-        onPuzzle(found)
-      } catch (error) { setStatus(error instanceof Error ? error.message : 'Zadatak nije dohvaćen.') }
+        show(found, give)
+      } catch (error) { setStatus(error instanceof Error ? error.message : 'The puzzle could not be loaded.') }
       return
     }
     if (from === 'own') {
-      const found = own[(own.findIndex((p) => p.fen === start) + 1) % own.length]
-      if (found) onPuzzle(found)
+      // Prvo dospjeli promašaji iz partija, zatim neviđene pogreške.
+      const { own, stats } = readMine()
+      setMine({ own, stats })
+      const retries = Object.fromEntries(Object.entries(readRetries(localStorage, isPuzzle)).filter(([, r]) => r.puzzle.game))
+      const found = await nextPersonal({ own, openings: [], themes: [] }, retries, readSeen(), 0, async () => undefined, Date.now())
+        // Kad sve pogreške čekaju svoj dan, vrti ih redom.
+        ?? own[(own.findIndex((p) => p.fen === start) + 1) % (own.length || 1)]
+      if (found) show(found, give)
+      return
+    }
+    if (from.startsWith('book ')) {
+      const chosen = books[Number(from.slice(5))]
+      if (!chosen) return
+      try {
+        // Naizmjence pozicija iz samog repertoara i Lichessov zadatak iz istog otvaranja.
+        const angles = openingLines(chosen.repertoire.variations).map((o) => o.name).filter((n) => n !== 'Other')
+        const angle = angles.length && local && turn.current % 2 ? angles[Math.floor(Math.random() * Math.min(3, angles.length))] : ''
+        turn.current++
+        setStatus(angle ? 'Loading a puzzle…' : 'Finding a position from your repertoire…')
+        if (angle) {
+          const key = openingAngle(angle)
+          if (!queue[key]?.length) queue[key] = await downloadPuzzles(key, score.rating).catch(() => [])
+          const found = queue[key].shift()
+          if (found) { setStatus(''); return give({ ...found, why: `${angle}: an opening from “${chosen.name}”.` }) }
+        }
+        const found = await fromBook(chosen)
+        setStatus(found ? '' : 'No suitable position was found. Add longer lines and try again.')
+        if (found) give(found)
+      } catch (error) { setStatus(error instanceof Error ? error.message : 'The puzzle could not be loaded.') }
       return
     }
     try {
       if (!queue[from]?.length) {
-        setStatus('Dohvaćam zadatke…')
+        setStatus('Loading puzzles…')
         queue[from] = await downloadPuzzles(from, score.rating)
       }
       const found = queue[from].shift()
       setStatus('')
-      if (found) onPuzzle(found)
+      if (found) give(found)
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Zadaci nisu dohvaćeni.')
+      setStatus(error instanceof Error ? error.message : 'The puzzles could not be loaded.')
     }
   }
 
   useEffect(() => {
     if (started.current || puzzle) return
     started.current = true
-    if (local || wanted === 'lesson' || !wanted || wanted === 'own') void Promise.resolve().then(() => next(wanted || 'me'))
+    if (source !== 'own' || own.length) void Promise.resolve().then(() => next(source))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const over = puzzle && !puzzle.best && !puzzle.line?.length
@@ -113,41 +171,56 @@ export default function PuzzlePanel({ wanted, onCalc, puzzle, start, score, fail
     if (finished && lesson) void Promise.resolve().then(() => keep({ ...lesson, done: lesson.done + 1 }))
   }, [finished, lesson])
   const complete = source === 'lesson' && lesson !== null && lesson.done >= lesson.puzzles.length
+  const change = (next_: Kind, id: string) => { setKind(next_); onClear(); void next(id) }
+  const empty = kind === 'mine' && mine === 'own' && !own.length
   return (
-    <section className="variation-panel" aria-label="Zadaci">
-      <div className="move-toolbar">
-        <button type="button" className={over ? 'primary' : undefined} onClick={() => next(source)} disabled={(source === 'own' && !own.length) || complete}>Sljedeći zadatak</button>
-        <button type="button" disabled={!puzzle?.best} onClick={onSolution}>Pokaži rješenje</button>
-        {puzzle?.best && <button type="button" onClick={onCalc}>Potpuni izračun</button>}
-        {puzzle && (failed || over) && <button type="button" onClick={onRetry}>Ponovi</button>}
+    <section className="variation-panel" aria-label="Puzzles">
+      <div className="subtabs" role="group" aria-label="Kind of puzzle">
+        {kinds.map(([id, label]) => <button type="button" key={id} aria-pressed={kind === id} onClick={() => change(id, id === 'classic' ? theme : id === 'repertoire' ? `book ${book}` : mine)}>{label}</button>)}
       </div>
+      {kind === 'classic' && <label className="field">Theme
+        <select value={theme} onChange={(e) => { setTheme(e.target.value); void next(e.target.value) }}>
+          {!themes.some(([id]) => id === theme) && <option value={theme}>{angleName(theme)}</option>}
+          {themes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>}
+      {kind === 'repertoire' && books.length > 0 && <label className="field">Repertoire
+        <select value={book} onChange={(e) => { setBook(Number(e.target.value)); void next(`book ${e.target.value}`) }}>
+          {books.map((b, i) => <option key={i} value={i}>{b.name} ({b.side === 'w' ? 'White' : 'Black'})</option>)}
+        </select>
+      </label>}
+      {kind === 'repertoire' && !books.length && <p>Add moves to a repertoire first. Puzzles from its positions will appear here.</p>}
+      {kind === 'mine' && <label className="field">Positions
+        <select value={mine} onChange={(e) => { setMineSource(e.target.value); void next(e.target.value) }}>
+          <option value="own">Mistakes from my games ({own.length})</option>
+          <option value="me">Mix: my mistakes, openings and weak themes</option>
+          <option value="lesson">Daily lesson</option>
+        </select>
+      </label>}
+      {empty && <div className="notice"><p>Positions from your own games come here after Stockfish has looked for mistakes in them.</p><button type="button" className="primary" onClick={onGames}>Go to my games</button></div>}
       <p role="status">{status}</p>
-      {puzzle && (puzzle.why || !puzzle.rating) && <p className="why"><b>Zašto ovaj zadatak.</b> {puzzle.why ?? `Iz tvoje partije${over ? `: odigrao si ${puzzle.played}` : ''}.`}</p>}
-      {source === 'me' && !stats.length && <div className="notice"><p>Niz sada bira zadatke iz tvojih otvaranja. Analiziraj partije pa će ubaciti i tvoje pogreške i slabe teme.</p><button type="button" onClick={onGames}>Analiziraj partije</button></div>}
-      {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Današnja lekcija je gotova' : 'Dnevna lekcija'}</b><span>{lesson.done} od {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
-      <label className="field">Što vježbaš
-        <select value={source} onChange={(e) => { setSource(e.target.value); void next(e.target.value) }}>
-          {wanted && !['me', 'lesson', 'own', ...openings.map(openingAngle), ...themes.map(([id]) => id)].includes(wanted) && <option value={wanted}>{angleName(wanted)}</option>}
-          <option value="me">Za tebe</option>
-          <option value="lesson">Dnevna lekcija</option>
-          <option value="own">Moje pogreške ({own.length})</option>
-          {local && openings.length > 0 && <optgroup label="Tvoja otvaranja">{openings.map((n) => <option key={n} value={openingAngle(n)}>{croatian(n)}</option>)}</optgroup>}
-          {local && <optgroup label="Zadaci s Lichessa">{themes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</optgroup>}
-        </select>
-      </label>
-      <label className="field">Računanje u glavi
-        <select value={still} onChange={(e) => onStill(Number(e.target.value))}>
-          <option value={0}>Isključeno</option><option value={2}>2 poteza unaprijed</option><option value={4}>4 poteza unaprijed</option>
-        </select>
-      </label>
-      {still > 0 && puzzle?.best && <p>{puzzle.trail ? 'Ploča miruje. Zamisli poteze sa strelica redom, pa klikni polazno i odredišno polje svojeg poteza.' : 'Za ovaj zadatak nema prethodnih poteza, pa se ploča prikazuje normalno.'}</p>}
-      {source === 'own' && !own.length && <div className="notice"><p>Ovdje dolaze pogreške iz tvojih partija.</p><button type="button" onClick={onGames}>Analiziraj partije</button></div>}
+      {puzzle?.why && <p className="why">{puzzle.why}</p>}
+      {puzzle && !puzzle.why && !puzzle.rating && <p className="why">From your game{over ? `: you played ${puzzle.played}` : ''}.</p>}
+      <div className="move-toolbar">
+        <button type="button" className={over ? 'primary' : undefined} onClick={() => next(source)} disabled={empty || complete || (kind === 'repertoire' && !books.length)}>Next puzzle</button>
+        <button type="button" disabled={!puzzle?.best} onClick={onSolution}>Show solution</button>
+        {puzzle && (failed || over) && <button type="button" onClick={onRetry}>Retry</button>}
+        {puzzle?.best && <button type="button" className="quiet" onClick={onCalc}>Full calculation</button>}
+      </div>
+      {source === 'me' && !stats.length && <div className="notice"><p>For now this mix only uses your openings. Analyse your games to add your mistakes and weak themes.</p><button type="button" onClick={onGames}>Analyse games</button></div>}
+      {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Today’s lesson is done' : 'Daily lesson'}</b><span>{lesson.done} of {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
       <dl className="facts">
-        <div><dt>Tvoja ocjena</dt><dd>{score.rating}</dd></div>
-        <div><dt>Riješeno zaredom</dt><dd>{score.streak}</dd></div>
-        <div><dt>Riješeno</dt><dd>{score.solved}/{score.solved + score.failed}</dd></div>
+        <div><dt>Your rating</dt><dd>{score.rating}</dd></div>
+        <div><dt>Streak</dt><dd>{score.streak}</dd></div>
+        <div><dt>Solved</dt><dd>{score.solved}/{score.solved + score.failed}</dd></div>
       </dl>
-      {over && puzzle.rating && <p>Težina {puzzle.rating}{themes.some(([id]) => puzzle.themes?.includes(id)) && `. Teme: ${themes.filter(([id]) => puzzle.themes?.includes(id)).map(([, l]) => l).join(', ')}`}</p>}
+      {over && puzzle.rating && <p>Difficulty {puzzle.rating}{themes.some(([id]) => puzzle.themes?.includes(id)) && `. Themes: ${themes.filter(([id]) => puzzle.themes?.includes(id)).map(([, l]) => l).join(', ')}`}</p>}
+      <label className="field">Visualisation
+        <select value={still} onChange={(e) => onStill(Number(e.target.value))}>
+          <option value={0}>Off</option><option value={2}>2 moves ahead</option><option value={4}>4 moves ahead</option>
+        </select>
+      </label>
+      {still > 0 && puzzle?.best && <p>{puzzle.trail ? 'The board stays still. Imagine the numbered arrows in order, then click the start and target square of your move.' : 'This puzzle has no earlier moves, so the board is shown as usual.'}</p>}
     </section>
   )
 }

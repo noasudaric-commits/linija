@@ -28,17 +28,19 @@ import About from './About'
 import { keepStorage } from './offline.ts'
 import { backupKey } from './backup'
 import Study from './Study'
-import Library from './Library.tsx'
-import { addStarter as addReady, repertoiresOf, selectRepertoire } from './library.ts'
+import Library, { RepertoireBar } from './Library.tsx'
+import { addRepertoire, addStarter as addReady, repertoiresOf, selectRepertoire } from './library.ts'
 import Starters from './Starters.tsx'
 import type { Starter } from './starters.ts'
 import { saveFile } from './download'
 import Arrows from './Arrows'
 import { cardsKey, dailyKey, dueCount, limitKey, limits, parseCards, quota, readCards, readDaily, readLimit, record, rescueCopy, type Cards } from './schedule'
-import { levels, opponentMove } from './opponent'
+import { botKey, botMove, bots, readBot } from './opponent.ts'
+import { findSlip, punishes, type Slip } from './slips.ts'
+import MoveText from './MoveText.tsx'
 import Progress from './Progress'
 import { judge } from './judge'
-import { fanfare, isMuted, play, playMove, toggleMuted, wrong } from './sound'
+import { fanfare, gameOver, isMuted, notify, playMove, toggleMuted, wrong } from './sound'
 import { recordLine, type Streak } from './streak'
 import Icon from './Icon'
 import { Confetti, PlayerBar } from './Extras'
@@ -48,13 +50,13 @@ import './pieces.css'
 import './App.css'
 import './piecesets.css'
 import './linija.css'
-import { login, readAccount, readToken } from './account'
+import { readToken } from './account'
 import type { GameReport } from './games.ts'
 import { openings } from './openings'
-import { croatian } from './croatian'
 
+const slipsKey = 'linija:slips'
 const names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
-const promotions: Record<string, string> = { Dama: 'q', Top: 'r', Lovac: 'b', Skakač: 'n' }
+const promotions: Record<string, string> = { Queen: 'q', Rook: 'r', Bishop: 'b', Knight: 'n' }
 
 
 const pieces = {
@@ -76,25 +78,11 @@ function toSan(fen: string, pv: string[]) {
   return pv.slice(0, 7).map((m) => game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }).san).join(' ')
 }
 
-/** Odigrani potezi kao crta sa stanicama. */
-function Route({ path, onOpen }: { path: string[]; onOpen?: (path: string[]) => void }) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.scrollTo({ left: box.current.scrollWidth }) }, [path.length])
-  if (!path.length) return null
-  return (
-    <div className="route" ref={box} aria-label="Trenutna linija">
-      {path.map((san, i) => (
-        <button key={i} type="button" disabled={!onOpen} aria-current={i === path.length - 1 ? 'step' : undefined} onClick={() => onOpen?.(path.slice(0, i + 1))}>{i % 2 ? '' : `${i / 2 + 1}. `}{san}</button>
-      ))}
-    </div>
-  )
-}
-
 export default function App() {
   const [{ workspace, canSave }, setWorkspace] = useState(loadWorkspace)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
   const [selected, setSelected] = useState<Square | null>(null)
-  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'home'>(() => ({ '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
+  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'home'>(() => ({ '#repertoire': 'rep', '#games': 'games', '#puzzles': 'puzzle', '#training': 'train', '#play': 'play', '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
   const [look, setLook] = useState<{ set: string; board: string; theme?: string }>(() => {
     try { return JSON.parse(localStorage.getItem('linija:look') ?? '') } catch { return { set: 'linija', board: 'gray' } }
   })
@@ -118,9 +106,17 @@ export default function App() {
   const [model, setModel] = useState<Model | null>(null)
   const shownPreview = tab === 'games' ? preview : null
   const [sub, setSub] = useState('moves')
-  const [skill, setSkill] = useState(5)
-  const [level, setLevel] = useState('')
-  const [replyNote, setReplyNote] = useState('')
+  /** Otvoren repertoar u kartici Repertoire i odabran repertoar u kartici Training. */
+  const [repOpen, setRepOpen] = useState(false)
+  const [trainOpen, setTrainOpen] = useState(false)
+  const [added, setAdded] = useState('')
+  const [tip, setTip] = useState<string[]>([])
+  const [bot, setBot] = useState(() => readBot(localStorage))
+  const [slips, setSlips] = useState(() => localStorage.getItem(slipsKey) !== '0')
+  const [slip, setSlip] = useState<Slip | null>(null)
+  const [punished, setPunished] = useState(false)
+  const slipped = useRef(false)
+  const [me, setMe] = useState(() => readMe(localStorage))
   const [daily, setDaily] = useState(() => readDaily(localStorage, new Date()))
   const [savedAt, setSavedAt] = useState(() => Number(localStorage.getItem(backupKey)) || 0)
   const [limit, setLimit] = useState(() => readLimit(localStorage))
@@ -139,7 +135,7 @@ export default function App() {
   const { activeSide, repertoires } = workspace
   const books = useMemo(() => ({ w: repertoiresOf(workspace, 'w'), b: repertoiresOf(workspace, 'b') }), [workspace])
   const { history, variations } = repertoires[activeSide]
-  const roots = useMemo(() => [...books.w, ...books.b].map((b) => b.repertoire.variations), [books])
+  const filled = useMemo(() => [...books.w, ...books.b].filter((b) => Object.keys(b.repertoire.variations).length), [books])
   const [flipped, setFlipped] = useState(false)
   const [puzzleId, setPuzzleId] = useState('')
   const [solution, setSolution] = useState('')
@@ -152,11 +148,14 @@ export default function App() {
   const ranks = side === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
 
   const game = calc ? after(calc.fen, calc.line) : new Chess(puzzle?.fen)
-  const training = tab === 'train'
+  const training = tab === 'train' && trainOpen
+  const choosing = tab === 'train' && !trainOpen
+  const editing = tab === 'rep' && repOpen
   const playing = tab === 'play'
   const drillPath = drill.side === activeSide && (playing || hasPath(variations, drill.path)) ? drill.path : []
   const drillNode = playing ? {} : continuations(variations, drillPath)
-  if (!puzzle && !calc) for (const san of tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? history) game.move(san)
+  if (!puzzle && !calc) for (const san of tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
+  if (training && slip) game.move(slip.san)
   const fen = game.fen()
   // Računanje: ploča stoji nekoliko poteza ranije, a potezi do zadatka crtaju se kao numerirane strelice.
   const trail = !calc && puzzle?.best && puzzle.trail && solution !== puzzle.fen ? puzzle.trail.slice(-still || Infinity) : []
@@ -167,6 +166,9 @@ export default function App() {
   const best = engineOn && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
+  // Nakon koraka natrag „Next” vraća istu granu, a ne uvijek prvu.
+  const line = tip.length >= history.length && history.every((san, i) => tip[i] === san) && hasPath(variations, tip) ? tip : history
+  const nextMove = line[history.length] ?? nextMoves[0]
 
   const legalMoves = selected
     ? game.moves({ square: selected, verbose: true })
@@ -193,7 +195,7 @@ export default function App() {
     const next = { ...before, repertoires: { w: merged('w'), b: merged('b') } }
     setWorkspace({ workspace: next, canSave })
     setSelected(null)
-    setNote('Zadnja promjena repertoara je poništena.')
+    setNote('The last change to your repertoire was undone.')
     if (canSave) save(next)
   }
 
@@ -219,8 +221,8 @@ export default function App() {
     lastTrack.current = Date.now()
     try {
       const count = await reviewMine(booksNow.current, matchMedia('(max-width: 699px), (pointer: coarse)').matches ? 3 : 10, setTracking, () => setFresh((n) => n + 1))
-      setTracking(count ? `Analizirano novih partija: ${count}.` : '')
-    } catch { setTracking('Nove partije trenutačno nisu dohvaćene.') }
+      setTracking(count ? `New games analysed: ${count}.` : '')
+    } catch { setTracking('New games could not be loaded right now.') }
     setTimeout(() => { if (!isReviewing()) setTracking('') }, 8000)
   }
   const trackNow = useRef(track)
@@ -260,9 +262,24 @@ export default function App() {
 
   function addReadyRepertoire(starter: Starter) {
     updateWorkspace(addReady(workspace, starter.side, starter.name, addLines({}, starter.lines)))
-    setNote(`Dodan je repertoar „${starter.name}”.`)
-    setTab('rep')
-    setSub('moves')
+    openRepertoire()
+  }
+
+  function openRepertoire() {
+    setTab('rep'); setRepOpen(true); setSub('moves'); setPuzzle(null); setSelected(null); setNote(''); setAdded(''); setTip([])
+  }
+
+  function startTraining(side: RepertoireSide, path: string[]) {
+    setTab('train'); setTrainOpen(true); setPuzzle(null); setSelected(null); setNote(''); setSlip(null)
+    slipped.current = false
+    setStart(path)
+    setDrill({ side, path })
+  }
+
+  function newGame(side: RepertoireSide, path: string[] = []) {
+    setSelected(null); setNote('')
+    if (side !== activeSide) switchSide(side)
+    setDrill({ side, path })
   }
 
   function switchSide(side: RepertoireSide) {
@@ -270,6 +287,10 @@ export default function App() {
   }
 
   function goTo(path: string[], nextVariations = variations) {
+    setAdded(nextVariations !== variations && path.length > history.length ? `${path.at(-1)} saved` : '')
+    if (!path.every((san, i) => line[i] === san) || !hasPath(nextVariations, line)) setTip(path)
+    else setTip(line)
+    setNote('')
     updateWorkspace({
       ...workspace,
       repertoires: {
@@ -301,7 +322,7 @@ export default function App() {
   useEffect(() => {
     if (!engineOn || training || playing || new Chess(fen).isGameOver()) return
     const show = (e: Evaluation) => setEvaluation({ ...e, fen })
-    analyse(fen, 18, 3, 20, show).then(show, () => setNote('Stockfish se nije pokrenuo.'))
+    analyse(fen, 18, 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
     return stopLive
   }, [engineOn, fen, training, playing])
 
@@ -311,18 +332,29 @@ export default function App() {
     if (playing) {
       if (game.isGameOver()) return
       let active = true
-      opponentMove(fen, level, skill, readToken()).then(({ san, note: about }) => {
-        if (!active) return
-        setReplyNote(about)
-        setDrill({ side: activeSide, path: [...drillPath, san] })
-      }, () => setNote('Stockfish se nije pokrenuo.'))
+      botMove(fen, bot, readToken()).then((san) => { if (active) setDrill({ side: activeSide, path: [...drillPath, san] }) }, () => { if (active) setNote('Stockfish did not start.') })
       return () => { active = false }
     }
     const reply = pickReply(drillNode, (san) => dueCount(drillNode[san], [...drillPath, san], activeSide, cards, openedAt))
+    if (drillPath.length <= start.length + 1) slipped.current = false
     if (!reply) return
-    const timer = setTimeout(() => { setDrill({ side: activeSide, path: [...drillPath, reply] }) }, 500)
-    return () => clearTimeout(timer)
-  }, [opponentTurn, fen, activeSide]) // eslint-disable-line react-hooks/exhaustive-deps
+    let active = true
+    const follow = () => { if (active) setDrill({ side: activeSide, path: [...drillPath, reply] }) }
+    // Najviše jednom po liniji protivnik umjesto spremljenog poteza pogriješi.
+    if (slips && !slipped.current && drillPath.length >= 3 && Math.random() < 0.3) {
+      findSlip(drillPath, Object.keys(drillNode)).then((found) => {
+        if (!active) return
+        if (!found) return follow()
+        slipped.current = true
+        setPunished(false)
+        setSlip(found)
+        setNote(`Your opponent played ${found.san}, which is not in your repertoire. Find the best answer.`)
+      }, follow)
+      return () => { active = false }
+    }
+    const timer = setTimeout(follow, 500)
+    return () => { active = false; clearTimeout(timer) }
+  }, [opponentTurn, fen, activeSide, bot]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!tried || !training || tried.key !== `${activeSide} ${drillPath.join(' ')}`) return
@@ -331,18 +363,44 @@ export default function App() {
     judge(tried.fen, san, expected[0]).catch(() => ({ good: false, reply: '' })).then(({ good, reply }) => {
       if (!active) return
       setTried(null)
-      if (good) void play('notify')
+      if (good) notify()
       else wrong()
-      if (good) return setNote(`${san} je također dobar potez, ali u repertoaru je ${expected.join(' / ')}.`)
+      if (good) return setNote(`${san} is also a good move, but your repertoire says ${expected.join(' / ')}.`)
       saveCards(record(cards, activeSide, drillPath, expected, null))
       setFailed(key)
       setSession({ ...session, wrong: session.wrong + 1 })
-      setNote(`Nije ${san}${reply && ` (protivnik ima ${reply})`}. Repertoar: ${expected.join(' / ')}`)
+      setNote(`Not ${san}${reply && ` (your opponent has ${reply})`}. Your repertoire: ${expected.join(' / ')}`)
     })
     return () => { active = false }
   }, [tried, training, activeSide, drill]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kad linija završi, a u tom dijelu još ima posla, kreće sljedeća.
+  // Nakon kazne protivnik povlači pogrešku i linija se nastavlja.
+  useEffect(() => {
+    if (!slip || !punished) return
+    const timer = setTimeout(() => { setSlip(null); setPunished(false); setHint(''); setNote('Back to your line.') }, 3200)
+    return () => clearTimeout(timer)
+  }, [slip, punished])
+
+  async function answerSlip(found: Slip, san: string) {
+    setChecking(true)
+    setNote('Stockfish is checking your move…')
+    const good = await punishes(found, san).catch(() => false)
+    setChecking(false)
+    if (slipNow.current !== found) return
+    if (!good) {
+      wrong()
+      setSession((now) => ({ ...now, wrong: now.wrong + 1 }))
+      return setNote(`Not ${san}. There is a better way to use ${found.san}.`)
+    }
+    fanfare()
+    setSession((now) => ({ ...now, right: now.right + 1 }))
+    setNote(`Correct! ${found.san} was ${found.label === 'mistake' ? 'a mistake' : 'an inaccuracy'}, and ${san} makes use of it${san === found.bestSan ? '' : ` (Stockfish prefers ${found.bestSan})`}.`)
+    setPunished(true)
+  }
+  const slipNow = useRef<Slip | null>(null)
+  useEffect(() => { slipNow.current = slip }, [slip])
+
   const finished = training && drillPath.length > start.length && !Object.keys(drillNode).length
   const allDue = dueCount(variations, [], activeSide, cards, openedAt)
   const today = quota(allDue, daily, limit)
@@ -368,7 +426,7 @@ export default function App() {
   }, [finished])
 
   useEffect(() => {
-    if (playing && game.isGameOver()) void play(!game.isCheckmate() ? 'notify' : game.turn() === activeSide ? 'defeat' : 'victory', 0.3)
+    if (playing && game.isGameOver()) gameOver(!game.isCheckmate() ? 'draw' : game.turn() === activeSide ? 'loss' : 'win')
   }, [fen, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -380,6 +438,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', onFlip)
   }, [])
 
+  // Otvorene postavke i izbornici zatvaraju se klikom bilo gdje izvan njih i tipkom Escape.
+  useEffect(() => {
+    const open = () => document.querySelectorAll<HTMLDetailsElement>('details.settings[open], details.menu[open]')
+    const outside = (event: PointerEvent) => { for (const menu of open()) if (!menu.contains(event.target as Node)) menu.open = false }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) for (const menu of open()) menu.open = false }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
+  }, [])
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (tab === 'review' && review && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
@@ -387,7 +455,7 @@ export default function App() {
         setReview({ ...review, ply: Math.max(0, Math.min(review.report.moves.length, review.ply + (event.key === 'ArrowRight' ? 1 : -1))) })
         return
       }
-      if (tab === 'home' || tab === 'puzzle' || tab === 'model' || tab === 'review' || training || playing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
+      if (!editing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
         event.preventDefault()
         undo()
@@ -401,7 +469,7 @@ export default function App() {
       }
       let path: string[] | null = null
       if (event.key === 'ArrowLeft' && history.length) path = history.slice(0, -1)
-      if (event.key === 'ArrowRight' && nextMoves.length) path = [...history, nextMoves[0]]
+      if (event.key === 'ArrowRight' && nextMove) path = [...history, nextMove]
       if (event.key === 'Home' && history.length) path = []
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && history.length) {
         // Gore i dolje mijenjaju varijaciju na istom potezu.
@@ -432,8 +500,8 @@ export default function App() {
 
   async function deleteMove() {
     const after = countMoves(continuations(variations, history))
-    const extra = after ? ` i sve nastavke (još poteza: ${after})` : ''
-    if (await ask(`Obrisati potez ${history.at(-1)}${extra}?`, ['Obriši', 'Odustani']) !== 'Obriši') return
+    const extra = after ? ` and everything after it (${after} more)` : ''
+    if (await ask(`Delete the move ${history.at(-1)}${extra}?`, ['Delete', 'Cancel']) !== 'Delete') return
     goTo(history.slice(0, -1), removeMove(variations, history))
   }
 
@@ -458,9 +526,9 @@ export default function App() {
       const more = next.others?.length ?? 0
       // Kopija bez popisa drugih repertoara ne smije obrisati postojeće.
       if (!next.others && workspace.others) next.others = workspace.others
-      const also = [progress && 'napredak treninga', puzzles && `zadaci (${puzzles.length})`, streak && 'niz dana', saved && 'ocjena zadataka', savedLesson && 'dnevna lekcija', analysis && `analiza partija (${analysis.length})`].filter(Boolean).join(', ')
-      const question = `Zamijeniti sadašnji repertoar kopijom? Bijeli: ${countMoves(w.variations)} poteza, crni: ${countMoves(b.variations)}${more ? `, još repertoara: ${more}` : ''}.${also && ` Zamjenjuje se i: ${also}.`}`
-      if (await ask(question, ['Zamijeni', 'Odustani']) !== 'Zamijeni') return
+      const also = [progress && 'training progress', puzzles && `puzzles (${puzzles.length})`, streak && 'day streak', saved && 'puzzle rating', savedLesson && 'daily lesson', analysis && `game analysis (${analysis.length})`].filter(Boolean).join(', ')
+      const question = `Replace your current repertoires with this backup? White: ${countMoves(w.variations)} moves, Black: ${countMoves(b.variations)}${more ? `, other repertoires: ${more}` : ''}.${also && ` This also replaces: ${also}.`}`
+      if (await ask(question, ['Replace', 'Cancel']) !== 'Replace') return
       if (canSave) setPast([...past.slice(-19), workspace])
       setWorkspace({ workspace: next, canSave: true })
       setSelected(null)
@@ -474,9 +542,9 @@ export default function App() {
         if (analysis) localStorage.setItem(statsKey, JSON.stringify(analysis))
         if (savedLesson) localStorage.setItem(lessonKey, JSON.stringify(savedLesson))
         if (streak) localStorage.setItem(streakKey, JSON.stringify(streak))
-      } catch { setNote('Repertoar je vraćen, ali dio ostalih podataka nije spremljen.') }
+      } catch { setNote('Your repertoires were restored, but some other data was not saved.') }
     } catch {
-      await ask('Datoteka nije ispravna sigurnosna kopija. Ništa nije promijenjeno.', ['U redu'])
+      await ask('That file is not a valid backup. Nothing was changed.', ['OK'])
     } finally {
       input.value = ''
     }
@@ -491,7 +559,7 @@ export default function App() {
     setPuzzleFailed(false)
     setSolution('')
     setSelected(null)
-    setNote(`Nađi najbolji potez za ${ready.me === 'w' ? 'bijeloga' : 'crnoga'}.`)
+    setNote(`Find the best move for ${ready.me === 'w' ? 'White' : 'Black'}.`)
   }
 
   /** Broji se samo prvi pokušaj; ponavljanje istog puzzla ne mijenja ocjenu. */
@@ -521,20 +589,17 @@ export default function App() {
       const move = new Chess(puzzle.fen).move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] })
       playMove(move.san)
       setPuzzle({ ...puzzle, fen: move.after, best, line, last: move.from + move.to })
-      setNote('Točno! Nastavi.')
+      setNote('Correct! Keep going.')
     }, 500)
     return () => clearTimeout(timer)
   }, [puzzle])
 
   async function clickSquare(square: Square) {
-    if (tab === 'home') setTab('rep')
-    if (tab === 'games' && !puzzle) {
-      setNote('Za dodavanje poteza prijeđi u karticu Repertoar.')
-      return
-    }
+    if (tab === 'home' || tab === 'games' || choosing) return
+    if (tab === 'rep' && !repOpen) return setNote('Open a repertoire or create one, then play moves on the board.')
     if (calc && calc.step !== 'pick' && calc.step !== 'line') return
     if (tab === 'model' && (!model || game.turn() !== model.side)) return
-    if (tab === 'review' || checking || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
+    if (tab === 'review' || checking || punished || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
     if (square === selected) {
       setSelected(null)
       return
@@ -546,7 +611,7 @@ export default function App() {
       let move = candidates[0]
 
       if (move.promotion) {
-        const choice = await ask('U koju figuru promovirati?', Object.keys(promotions))
+        const choice = await ask('Promote to which piece?', Object.keys(promotions))
         const promotion = candidates.find(
           (candidate) => candidate.promotion === promotions[choice ?? ''],
         )
@@ -558,7 +623,7 @@ export default function App() {
         setSelected(null)
         if (calc.step === 'line') return setCalc({ ...calc, line: [...calc.line, move.san] })
         const known = calc.candidates.includes(move.san)
-        if (!known && calc.candidates.length === 3) return setNote('Dovoljna su tri kandidata. Klikni postojeći da ga obrišeš.')
+        if (!known && calc.candidates.length === 3) return setNote('Three candidates are enough. Enter one again to remove it.')
         return setCalc({ ...calc, candidates: known ? calc.candidates.filter((san) => san !== move.san) : [...calc.candidates, move.san] })
       }
       if (model && tab === 'model') {
@@ -567,9 +632,9 @@ export default function App() {
         if (move.san !== played) {
           wrong()
           setModel({ ...model, tries: model.tries + 1 })
-          return setNote(`Nije ${move.san}. U partiji je odigrano nešto drugo, pokušaj ponovno.`)
+          return setNote(`Not ${move.san}. Something else was played in the game, try again.`)
         }
-        setNote(`Točno! ${played}`)
+        setNote(`Correct! ${played}`)
         setModel({ ...model, ply: model.ply + 1, tries: 0, right: model.right + Number(!model.tries), total: model.total + 1 })
         return
       }
@@ -581,7 +646,7 @@ export default function App() {
         if (!right && !puzzle.rating) {
           // U vlastitim pozicijama često postoji više dobrih poteza, pa Stockfish provjerava i ostale.
           setChecking(true)
-          setNote('Stockfish provjerava potez…')
+          setNote('Stockfish is checking your move…')
           const over = new Chess(move.after).isGameOver()
           const close = over ? false : await Promise.all([analyse(puzzle.fen, 13), analyse(move.after, 13)]).then(([a, b]) => a.cp + b.cp <= 40, () => false)
           setChecking(false)
@@ -591,13 +656,13 @@ export default function App() {
         if (!right) {
           wrong()
           scorePuzzle(false)
-          setNote('Nije to. Pokušaj ponovno.')
+          setNote('Not that one. Try again.')
           return
         }
         const done = mate || !puzzle.line?.length
         playMove(move.san)
         setPuzzle({ ...puzzle, fen: move.after, best: '', line: done ? [] : puzzle.line, last: move.from + move.to })
-        if (!done) return setNote('Točno!')
+        if (!done) return setNote('Correct!')
         fanfare()
         // Rješenje nakon pogreške ili pomoći ne broji se kao riješeno.
         scorePuzzle(true)
@@ -609,12 +674,17 @@ export default function App() {
             localStorage.setItem(retryKey, JSON.stringify(schedule(readRetries(localStorage, isPuzzle), puzzleStart, false, Date.now())))
           } catch { /* lekcija će se ponuditi ponovno */ }
         }
-        setNote(puzzle.played ? `Točno! U partiji si odigrao ${puzzle.played}.` : 'Točno! Zadatak je riješen.')
+        setNote(puzzle.played ? `Correct! In the game you played ${puzzle.played}.` : 'Correct! Puzzle solved.')
         return
       }
       if (playing) {
         setSelected(null)
         setDrill({ side: activeSide, path: [...drillPath, move.san] })
+        return
+      }
+      if (training && slip) {
+        setSelected(null)
+        void answerSlip(slip, move.san)
         return
       }
       if (training) {
@@ -624,7 +694,7 @@ export default function App() {
         if (!expected.length || tried?.key === key) return
         if (!expected.includes(move.san)) {
           setTried({ key, fen, san: move.san, expected })
-          setNote('Stockfish provjerava potez…')
+          setNote('Stockfish is checking your move…')
           return
         }
         // Ispravak nakon pogreške ne broji se kao naučeno.
@@ -634,7 +704,7 @@ export default function App() {
           setSession({ ...session, right: session.right + 1 })
         }
         setFailed('')
-        setNote('Točno!')
+        setNote('Correct!')
         setDrill({ side: activeSide, path: [...drillPath, move.san] })
         return
       }
@@ -646,57 +716,40 @@ export default function App() {
   }
 
   return (
-    <main className="chess-page" data-set={look.set} data-tab={tab}>
+    <main className="chess-page" data-set={look.set} data-bare={tab === 'home' || choosing || (tab === 'rep' && !repOpen) || (tab === 'games' && !preview) || undefined}>
       <header className="top">
       <h1>Linija</h1>
-      <nav className="tabs" aria-label="Glavni izbornik">
-        <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setNote('') }}><Icon name="home" />Početna</button>
-        <button type="button" aria-pressed={tab === 'rep' || tab === 'model'} onClick={() => { setTab('rep'); setPuzzle(null); setNote('') }}><Icon name="book" />Repertoar</button>
-        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Partije</button>
-        <button type="button" aria-pressed={tab === 'puzzle'} onClick={() => { if (tab !== 'puzzle') { setPuzzle(null); setNote(''); setWanted('') } setTab('puzzle') }}><Icon name="puzzle" />Zadaci</button>
-        <button type="button" aria-pressed={training} onClick={() => { setTab('train'); setPuzzle(null); setSelected(null); setNote(''); setStart([]); setDrill({ side: activeSide, path: [] }) }}><Icon name="target" />Trening</button>
-        <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); setSelected(null); setNote(''); setDrill({ side: activeSide, path: history }) }}><Icon name="swords" />Igraj</button>
+      <nav className="tabs" aria-label="Main menu">
+        <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setNote('') }}><Icon name="home" />Home</button>
+        <button type="button" aria-pressed={tab === 'rep' || tab === 'model'} onClick={() => { setTab('rep'); setRepOpen(false); setPuzzle(null); setSelected(null); setNote('') }}><Icon name="book" />Repertoire</button>
+        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Games</button>
+        <button type="button" aria-pressed={tab === 'puzzle'} onClick={() => { if (tab !== 'puzzle') { setPuzzle(null); setNote(''); setWanted('') } setTab('puzzle') }}><Icon name="puzzle" />Puzzles</button>
+        <button type="button" aria-pressed={tab === 'train'} onClick={() => { setTab('train'); setTrainOpen(false); setPuzzle(null); setSelected(null); setSlip(null); setNote('') }}><Icon name="target" />Training</button>
+        <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); newGame(activeSide) }}><Icon name="swords" />Play</button>
       </nav>
-      {!window.claude && <button type="button" className="account" onClick={() => { if (readAccount()) setTab('games'); else void login() }}><Icon name="user" />{readAccount() || 'Poveži Lichess'}</button>}
+      {!window.claude && <button type="button" className="account" onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="user" />{me[0]?.user || 'Connect accounts'}</button>}
       <details className="settings">
-        <summary><Icon name="gear" />Postavke</summary>
+        <summary><Icon name="gear" />Settings</summary>
         <div>
-          <label>Figure <select value={look.set} onChange={(e) => changeLook({ ...look, set: e.target.value })}>
-            <option value="linija">Linija</option><option value="chessnut">Chessnut</option><option value="merida">Merida</option><option value="classic">Klasične</option>
+          <label>Pieces <select value={look.set} onChange={(e) => changeLook({ ...look, set: e.target.value })}>
+            <option value="linija">Linija</option><option value="chessnut">Chessnut</option><option value="merida">Merida</option><option value="classic">Classic</option>
           </select></label>
-          <label>Ploča <select value={look.board} onChange={(e) => changeLook({ ...look, board: e.target.value })}>
-            <option value="gray">Siva</option><option value="green">Zelena</option><option value="blue">Plava</option><option value="brown">Smeđa</option>
+          <label>Board <select value={look.board} onChange={(e) => changeLook({ ...look, board: e.target.value })}>
+            <option value="gray">Grey</option><option value="green">Green</option><option value="blue">Blue</option><option value="brown">Brown</option>
           </select></label>
-          <label>Tema <select value={look.theme ?? 'dark'} onChange={(e) => changeLook({ ...look, theme: e.target.value })}>
-            <option value="dark">Tamna</option><option value="light">Svijetla</option><option value="auto">Kao na uređaju</option>
+          <label>Theme <select value={look.theme ?? 'dark'} onChange={(e) => changeLook({ ...look, theme: e.target.value })}>
+            <option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match device</option>
           </select></label>
-          <ul>
-            <li>U „Repertoar” klikni predloženi potez ili ga odigraj na ploči i dodan je.</li>
-            <li>„Trening” vježba ono što si spremio. Pogreške se češće vraćaju.</li>
-            <li>U „Partije” vidiš gdje skrećeš ti, a gdje protivnici.</li>
-            <li>Tipke ← i → listaju poteze, ↑ i ↓ mijenjaju varijaciju, Backspace briše potez, a ⌘Z poništava promjenu.</li>
-            <li>Povremeno izvezi sigurnosnu kopiju.</li>
-          </ul>
+          <p>Keyboard: ← and → step through moves, ↑ and ↓ switch variations, Backspace deletes a move, ⌘Z undoes a change, F flips the board.</p>
           <About />
         </div>
       </details>
       </header>
       <div className="stage">
-      <div className="board-head">
-      <div className="repertoire-switch" hidden={!(tab === 'rep' || training || playing)} role="group" aria-label="Strana repertoara">
-        <button type="button" aria-pressed={activeSide === 'w'} onClick={() => switchSide('w')}>
-          Bijeli
-        </button>
-        <button type="button" aria-pressed={activeSide === 'b'} onClick={() => switchSide('b')}>
-          Crni
-        </button>
-      </div>
-      {(tab === 'rep' || training) && <Library key={activeSide} workspace={workspace} onChange={(next) => { updateWorkspace(next); setStart([]); setDrill({ side: activeSide, path: [] }) }} />}
-      </div>
       {engineOn && !training && !playing && !puzzle?.best && (
         <div className="eval">
           <span style={{ width: `${50 + Math.max(-50, Math.min(50, whiteCp / 12))}%` }} />
-          <b>{best ? `${Math.abs(whiteCp) >= 10000 ? 'mat' : (whiteCp / 100).toFixed(1).replace('.', ',')}, ${best.name}, dubina ${best.depth}` : 'računam…'}</b>
+          <b>{best ? `${Math.abs(whiteCp) >= 10000 ? 'mate' : (whiteCp / 100).toFixed(1)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
         </div>
       )}
       <div className="board-card">
@@ -708,7 +761,7 @@ export default function App() {
           if (e.button !== 2 || !markFrom || !to) return
           const same = (a: { from: string; to: string }) => a.from === markFrom && a.to === to
           setMarks({ fen, list: drawn.some(same) ? drawn.filter((a) => !same(a)) : [...drawn, { from: markFrom, to, color: '#e8862b' }] })
-        }} data-feedback={note.startsWith('Nije') ? 'bad' : note.startsWith('Točno') ? 'good' : undefined} aria-label="Šahovska ploča">
+        }} data-feedback={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined} aria-label="Chessboard">
         <Arrows flipped={side === 'b'} arrows={[
           ...drawn,
           ...(calc?.step === 'pick' ? calc.candidates : []).map((san) => ({ ...after(calc!.fen, []).move(san), color: '#1f66e5' })),
@@ -719,7 +772,7 @@ export default function App() {
           ...trail.map(({ move }, i) => ({ from: move.slice(0, 2), to: move.slice(2, 4), color: (trail.length - i) % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })),
           ...(shownPreview ? [...shownPreview.expected.map((san) => ({ san, color: '#1f66e5' })), { san: shownPreview.played, color: '#c5281c' }].flatMap(({ san, color }) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color }))) : []),
           ...(!calc && puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
-          ...(training && hint === `${activeSide} ${drillPath.join(' ')}` ? Object.keys(drillNode) : tab === 'rep' && !puzzle ? nextMoves : []).flatMap((san) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color: '#1f66e5' }))),
+          ...(training && slip ? hint === slip.fen ? [slip.bestSan] : [] : training && hint === `${activeSide} ${drillPath.join(' ')}` ? Object.keys(drillNode) : editing && !puzzle ? nextMoves : []).flatMap((san) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color: '#1f66e5' }))),
           ...(best && !training && !playing && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
         ]} />
         {ranks.flatMap((rank, row) =>
@@ -758,63 +811,63 @@ export default function App() {
 
       {(playing || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side} me={base} />}
       <div className="board-bar">
-        {tab === 'rep' && <>
-          <button type="button" className="flip" aria-label="Na početak" title="Na početak" disabled={!history.length} onClick={() => goTo([])}><Icon name="first" /></button>
-          <button type="button" className="flip" aria-label="Potez natrag" title="Potez natrag" disabled={!history.length} onClick={() => goTo(history.slice(0, -1))}><Icon name="back" /></button>
-          <button type="button" className="flip" aria-label="Potez naprijed" title="Potez naprijed" disabled={!nextMoves.length} onClick={() => goTo([...history, nextMoves[0]])}><Icon name="next" /></button>
-          <button type="button" className="flip" aria-label="Obriši potez" title="Obriši potez" disabled={!history.length} onClick={deleteMove}><Icon name="trash" /></button>
-          <button type="button" className="flip" aria-label="Poništi promjenu" title="Poništi zadnju promjenu repertoara (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
+        {(editing || (tab === 'review' && review)) && <>
+          <button type="button" className="step" disabled={editing ? !history.length : !review!.ply} onClick={() => { if (editing) goTo(history.slice(0, -1)); else setReview({ ...review!, ply: review!.ply - 1 }) }}><Icon name="back" />Back</button>
+          <button type="button" className="step" disabled={editing ? !nextMove : review!.ply >= review!.report.moves.length} onClick={() => { if (editing) goTo([...history, nextMove]); else setReview({ ...review!, ply: review!.ply + 1 }) }}>Next<Icon name="next" /></button>
+        </>}
+        {editing && <>
+          <button type="button" className="flip" aria-label="Delete move" title="Delete move" disabled={!history.length} onClick={deleteMove}><Icon name="trash" /></button>
+          <button type="button" className="flip" aria-label="Undo change" title="Undo the last change to your repertoire (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
         </>}
         <span className="gap" />
-        <button type="button" className="flip" aria-label="Računalna analiza" title="Računalna analiza" aria-pressed={engineOn} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
-        <button type="button" className="flip" aria-label={muted ? 'Uključi zvuk' : 'Isključi zvuk'} onClick={() => setMuted(toggleMuted())}><Icon name={muted ? 'muted' : 'sound'} /></button>
-        <button type="button" className="flip" aria-label="Okreni ploču" title="Okreni ploču (F)" onClick={() => setFlipped(!flipped)}><Icon name="flip" /></button>
+        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
+        <button type="button" className="flip" aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => setMuted(toggleMuted())}><Icon name={muted ? 'muted' : 'sound'} /></button>
+        <button type="button" className="flip" aria-label="Flip board" title="Flip board (F)" onClick={() => setFlipped(!flipped)}><Icon name="flip" /></button>
       </div>
       </div>
       {finished && <Confetti key={drillPath.join(' ')} />}
       </div>
       <div className="panel">
       {tab === 'home' && (
-        <Home key={fresh} books={books} onSelect={(color, book, path) => { setTab('rep'); setSub('moves'); setSelected(null); setNote(''); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
-          repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setSub('tools') }}
+        <Home key={fresh} books={books} onSelect={(color, book, path) => { openRepertoire(); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
+          repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setRepOpen(false) }} onCreate={() => { setTab('rep'); setRepOpen(false) }}
           onGames={() => setTab('games')}
           onPractice={(source) => { setPuzzle(null); setNote(''); setWanted(source); setTab('puzzle') }}
           onFix={(p) => { setWanted('own'); setFixing(p.fen); openPuzzle(p) }}
           onLesson={() => { setPuzzle(null); setNote(''); setWanted('lesson'); setTab('puzzle') }}
           onStart={addStarter}
           onTrain={(color, path) => {
-            setTab('train'); setSelected(null); setNote(''); setStart(path); setDrill({ side: color, path })
+            startTraining(color, path)
             updateWorkspace({ ...workspace, activeSide: color })
           }} />
       )}
-      {tracking && <div className="tracking" role="status"><span>{tracking}</span>{isReviewing() && <button type="button" className="quiet" onClick={stopReview}>Zaustavi</button>}</div>}
+      {tracking && <div className="tracking" role="status"><span>{tracking}</span>{isReviewing() && <button type="button" className="quiet" onClick={stopReview}>Stop</button>}</div>}
+      {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
+      {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>Training</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{{ puzzle: calc ? 'Potpuni izračun' : 'Zadaci', model: 'Uzorna partija', review: 'Pregled partije', games: 'Partije' }[tab as string] ?? (repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && croatian(game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '')) || (training ? 'Trening' : playing ? 'Igra protiv računala' : 'Početna pozicija'))}</h2>
-        {tab !== 'games' && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'Bijeli na potezu' : 'Crni na potezu'}</p>}
-        {note && <p role="status" data-tone={note.startsWith('Nije') ? 'bad' : note.startsWith('Točno') ? 'good' : undefined}>{note}</p>}
+        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: calc ? 'Full calculation' : 'Puzzles', model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : 'Starting position'))}</h2>
+        {tab !== 'games' && !choosing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
+        {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
-      {(training || playing || tab === 'rep' || tab === 'model') && <Route path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? drillPath : history} onOpen={tab === 'rep' ? goTo : undefined} />}
+      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} />}
       {engineOn && !training && !playing && !puzzle?.best && best && (
         <ol className="lines">
           {best.lines.map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
-            return <li key={line.pv[0]}><b>{Math.abs(cp) >= 10000 ? 'mat' : (cp / 100).toFixed(1).replace('.', ',')}</b> {toSan(fen, line.pv)}</li>
+            return <li key={line.pv[0]}><b>{Math.abs(cp) >= 10000 ? 'mate' : (cp / 100).toFixed(1)}</b> {toSan(fen, line.pv)}</li>
           })}
         </ol>
       )}
       {tab === 'games' && (
         <Games
-          key={fresh} onTrack={() => void track()}
+          key={fresh} onTrack={() => void track()} onAccounts={() => { setMe(readMe(localStorage)); setFresh((n) => n + 1) }}
           onReview={(report) => { setPreview(null); setPuzzle(null); setNote(''); setReview({ report, ply: 0 }); setTab('review') }}
           repertoires={books}
           preview={preview} onPreview={setPreview} cards={cards} onCards={saveCards}
           onPractice={(source) => { setPuzzle(null); setNote(''); setWanted(source); setTab('puzzle') }}
           onPuzzle={(p) => { setWanted(''); openPuzzle(p) }}
           onOpen={(color, path, book) => {
-            setPuzzle(null)
-            setNote('')
-            setTab('rep')
-            setSub('moves')
+            openRepertoire()
             const next = selectRepertoire(workspace, color, book)
             updateWorkspace({ ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } })
           }}
@@ -826,126 +879,128 @@ export default function App() {
           onRetry={(p) => { setWanted('own'); openPuzzle(p) }} onClose={() => { setNote(''); setTab('games') }} />
       )}
       {tab === 'model' && model && (
-        <section className="variation-panel" aria-label="Uzorna partija">
+        <section className="variation-panel" aria-label="Model game">
           <p>{model.title}</p>
-          <p>{model.ply >= model.moves.length ? 'Partija je gotova.' : game.turn() === model.side ? 'Koji je potez odigran u partiji?' : 'Protivnik igra…'}</p>
+          <p>{model.ply >= model.moves.length ? 'The game is over.' : game.turn() === model.side ? 'Which move was played in the game?' : 'Your opponent is playing…'}</p>
           <dl className="facts">
-            <div><dt>Iz prve</dt><dd>{model.right}/{model.total}</dd></div>
-            <div><dt>Potez</dt><dd>{Math.floor(model.ply / 2) + 1}</dd></div>
-            <div><dt>Ukupno</dt><dd>{Math.ceil(model.moves.length / 2)}</dd></div>
+            <div><dt>First try</dt><dd>{model.right}/{model.total}</dd></div>
+            <div><dt>Move</dt><dd>{Math.floor(model.ply / 2) + 1}</dd></div>
+            <div><dt>Total</dt><dd>{Math.ceil(model.moves.length / 2)}</dd></div>
           </dl>
           <div className="move-toolbar">
-            <button type="button" disabled={model.ply >= model.moves.length || game.turn() !== model.side} onClick={() => { setSelected(null); setNote(`U partiji je odigrano ${model.moves[model.ply]}.`); setModel({ ...model, ply: model.ply + 1, tries: 0, total: model.total + 1 }) }}>Pokaži potez</button>
-            <button type="button" onClick={() => { setSelected(null); setNote(''); setModel({ ...model, ply: model.start, tries: 0, right: 0, total: 0 }) }}>Ispočetka</button>
-            <button type="button" className="quiet" onClick={() => { setSelected(null); setNote(''); setTab('rep') }}>Natrag u repertoar</button>
+            <button type="button" disabled={model.ply >= model.moves.length || game.turn() !== model.side} onClick={() => { setSelected(null); setNote(`The game continued ${model.moves[model.ply]}.`); setModel({ ...model, ply: model.ply + 1, tries: 0, total: model.total + 1 }) }}>Show move</button>
+            <button type="button" onClick={() => { setSelected(null); setNote(''); setModel({ ...model, ply: model.start, tries: 0, right: 0, total: 0 }) }}>Restart</button>
+            <button type="button" className="quiet" onClick={() => { setSelected(null); setNote(''); setTab('rep') }}>Back to repertoire</button>
           </div>
         </section>
       )}
       {tab === 'puzzle' && !calc && (
         <PuzzlePanel key={wanted} wanted={wanted} puzzle={puzzle}
-          onCalc={() => { if (puzzle) { setSelected(null); setNote(''); setPuzzleFailed(true); setCalc({ fen: puzzle.fen, step: 'pick', candidates: [], line: [], shown: 0 }) } }} still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} failed={puzzleFailed} roots={roots} onPuzzle={openPuzzle}
+          onCalc={() => { if (puzzle) { setSelected(null); setNote(''); setPuzzleFailed(true); setCalc({ fen: puzzle.fen, step: 'pick', candidates: [], line: [], shown: 0 }) } }} still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} failed={puzzleFailed} books={filled} onPuzzle={openPuzzle}
           onSolution={() => { if (puzzle) { setSolution(puzzle.fen); scorePuzzle(false) } }}
-          onRetry={() => { setPuzzle(puzzleStart); setSolution(''); setPuzzleFailed(true); setNote('Pokušaj ponovno.') }}
+          onRetry={() => { setPuzzle(puzzleStart); setSolution(''); setPuzzleFailed(true); setNote('Try again.') }}
+          onClear={() => { setPuzzle(null); setSelected(null); setNote('') }}
           onGames={() => { setPuzzle(null); setNote(''); setTab('games') }} />
       )}
       {playing && (
-        <section className="variation-panel" aria-label="Igra protiv računala">
-          <p>{game.isGameOver() ? (game.isCheckmate() ? 'Mat!' : 'Remi.') : opponentTurn ? 'Računalo razmišlja…' : 'Tvoj potez.'}</p>
-          {replyNote && <p className="saved">{replyNote}</p>}
-          <label className="field">Protivnik
-            <select value={level} onChange={(e) => { setLevel(e.target.value); setReplyNote('') }}>
-              <option value="">Računalo</option>
-              {levels.map(([id, label, filter]) => <option key={id} value={id} disabled={Boolean(filter) && !readToken()}>{label}</option>)}
-            </select>
-          </label>
-          {!readToken() && <p className="saved">Protivnici po rejtingu traže povezan Lichess račun.</p>}
-          {!level && <label className="field">Jačina <select value={skill} onChange={(e) => setSkill(Number(e.target.value))}>
-            <option value={0}>Početnik</option><option value={5}>Srednje</option><option value={12}>Jako</option><option value={20}>Najjače</option>
-          </select></label>}
-          <button type="button" onClick={() => { setReplyNote(''); setDrill({ side: activeSide, path: history }) }}>Ispočetka</button>
-        </section>
-      )}
-      {training && !hasMoves && (
-        <section className="variation-panel" aria-label="Trening">
-          <p>Ovaj repertoar je još prazan. Dodaj gotove linije ili složi svoje, pa ih ovdje vježbaj.</p>
-          <div className="move-toolbar">
-            <button type="button" className="primary" onClick={addStarter}>Dodaj početne linije</button>
-            <button type="button" onClick={() => { setTab('rep'); setSub('moves') }}>Složi svoje</button>
+        <section className="variation-panel" aria-label="Play against the bot">
+          <p>{game.isGameOver() ? (game.isCheckmate() ? game.turn() === activeSide ? 'Checkmate. The bot won.' : 'Checkmate. You won!' : 'Draw.') : opponentTurn ? 'The bot is thinking…' : 'Your move.'}</p>
+          <h3>Bot strength</h3>
+          <div className="ratings bots" role="group" aria-label="Bot strength">
+            {bots.map((n) => <button type="button" key={n} aria-pressed={bot === n} onClick={() => { setBot(n); try { localStorage.setItem(botKey, String(n)) } catch { /* vrijedi do osvježavanja */ } }}>{n}</button>)}
           </div>
+          <h3>New game</h3>
+          <div className="move-toolbar">
+            <button type="button" className={activeSide === 'w' ? 'primary' : undefined} onClick={() => newGame('w')}>Play White</button>
+            <button type="button" className={activeSide === 'b' ? 'primary' : undefined} onClick={() => newGame('b')}>Play Black</button>
+            {history.length > 0 && <button type="button" onClick={() => newGame(activeSide, history)}>From my repertoire position</button>}
+          </div>
+          <button type="button" disabled={opponentTurn || drillPath.length < 2} onClick={() => { setSelected(null); setDrill({ side: activeSide, path: drillPath.slice(0, -2) }) }}>Take back</button>
+          <p className="saved">Strengths are approximate. 1600 and above use Stockfish’s own rating scale{readToken() ? ', and in the opening the bot plays what Lichess players of that level play' : ''}.</p>
         </section>
       )}
-      {training && hasMoves && (
-        <section className="variation-panel" aria-label="Trening">
-          <p>{!Object.keys(drillNode).length ? remaining ? 'Linija gotova! Slijedi sljedeća…' : today ? 'Ovaj dio je ponovljen. U repertoaru još ima pozicija za danas.' : daily.skipped ? 'Današnje ponavljanje je preskočeno. Možeš vježbati i dalje.' : allDue ? 'Dnevna granica je ispunjena. Ostatak dolazi sutra.' : 'Sve je ponovljeno za danas.' : opponentTurn ? 'Protivnik igra…' : 'Odigraj potez iz svojeg repertoara.'}</p>
+      {choosing && <Library key={activeSide} training workspace={workspace} cards={cards} now={openedAt} onSide={switchSide}
+        onOpen={(index) => { updateWorkspace(selectRepertoire(workspace, activeSide, index)); startTraining(activeSide, []) }}
+        onCreate={(name) => { updateWorkspace(addRepertoire(workspace, activeSide, name)); openRepertoire() }} />}
+      {training && (
+        <section className="variation-panel" aria-label="Training">
+          <p>{slip ? punished ? 'Well punished. Your line continues in a moment.' : 'This is your chance to punish a move outside your repertoire.' : !Object.keys(drillNode).length ? remaining ? 'Line finished! Next one coming…' : today ? 'This part is reviewed. There are more positions for today in this repertoire.' : daily.skipped ? 'Today’s review is skipped. You can still practise.' : allDue ? 'Daily limit reached. The rest comes tomorrow.' : 'Everything is reviewed for today.' : opponentTurn ? 'Your opponent is thinking…' : 'Play the move from your repertoire.'}</p>
           <dl className="facts">
-            <div><dt>Još danas</dt><dd>{today}</dd></div>
-            <div><dt>Točno sada</dt><dd>{session.right}</dd></div>
-            <div><dt>Pogrešno sada</dt><dd>{session.wrong}</dd></div>
+            <div><dt>Left today</dt><dd>{today}</dd></div>
+            <div><dt>Correct</dt><dd>{session.right}</dd></div>
+            <div><dt>Wrong</dt><dd>{session.wrong}</dd></div>
           </dl>
-          {reward && <p className="reward">{reward.days} {reward.days === 1 ? 'dan' : 'dana'} zaredom, odvježbanih linija: {reward.lines}</p>}
+          {reward && <p className="reward">{reward.days} {reward.days === 1 ? 'day' : 'days'} in a row, lines trained: {reward.lines}</p>}
           {repertoires[activeSide].notes?.[drillPath.join(' ')] && <p>{repertoires[activeSide].notes[drillPath.join(' ')]}</p>}
           <div className="move-toolbar">
-          {finished && !remaining && start.length > 0 && today > 0 && <button type="button" className="primary" onClick={() => { setNote(''); setStart([]); setDrill({ side: activeSide, path: [] }) }}>Vježbaj ostalo</button>}
-          <button type="button" onClick={() => { setNote(''); setDrill({ side: activeSide, path: start }) }}>Nova linija</button>
-          <button type="button" disabled={opponentTurn || !Object.keys(drillNode).length} onClick={() => {
+          {finished && !remaining && start.length > 0 && today > 0 && <button type="button" className="primary" onClick={() => startTraining(activeSide, [])}>Train the rest</button>}
+          <button type="button" onClick={() => startTraining(activeSide, start)}>New line</button>
+          <button type="button" disabled={opponentTurn || punished || (!slip && !Object.keys(drillNode).length)} onClick={() => {
+            if (slip) {
+              setHint(slip.fen)
+              setNote(`${slip.bestSan} is the best answer to ${slip.san}.`)
+              setPunished(true)
+              return
+            }
             // Pomoć se broji kao promašaj, da se pozicija brzo vrati.
             const key = `${activeSide} ${drillPath.join(' ')}`
             saveCards(record(cards, activeSide, drillPath, Object.keys(drillNode), null))
             setFailed(key)
             setHint(key)
-          }}>Pokaži potez</button>
+          }}>Show move</button>
           </div>
+          <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>
           <div className="move-toolbar">
-            <label>Najviše dnevno <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'bez granice'}</option>)}</select></label>
-            {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Ipak ponavljaj danas' : 'Preskoči danas'}</button>}
+            <label>Daily limit <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'none'}</option>)}</select></label>
+            {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Review today after all' : 'Skip today'}</button>}
           </div>
-          {allDue > today && <p className="saved">Ukupno čeka: {allDue}. Zaostatak se raspoređuje na sljedeće dane.</p>}
-          <button type="button" className="quiet only-phone" onClick={() => { setTab('play'); setSelected(null); setNote(''); setDrill({ side: activeSide, path: history }) }}>Igraj protiv računala</button>
+          {allDue > today && <p className="saved">{allDue} waiting in total. The backlog is spread over the next days.</p>}
         </section>
       )}
-      <section className="variation-panel" aria-label="Varijante" hidden={tab !== 'rep'} data-sub={sub}>
+      {tab === 'rep' && !repOpen && <>
+        <Library key={activeSide} workspace={workspace} cards={cards} now={openedAt} onSide={switchSide}
+          onOpen={(index) => { updateWorkspace(selectRepertoire(workspace, activeSide, index)); openRepertoire() }}
+          onCreate={(name) => { updateWorkspace(addRepertoire(workspace, activeSide, name)); openRepertoire() }} />
+        <section className="variation-panel" aria-label="More">
+          <details className="ready"><summary>Ready-made repertoires for {activeSide === 'w' ? 'White' : 'Black'}</summary>
+            <p>Answers to the most common moves in master games, checked by Stockfish. Added as a separate repertoire you can edit.</p>
+            <Starters side={activeSide} onAdd={addReadyRepertoire} />
+          </details>
+          <div className="tool">
+            <h3>Backup</h3>
+            <p>Contains your repertoires, training progress, puzzles and streak. Save one outside the browser from time to time, or use it to move to another device.</p>
+            <div className="move-toolbar">
+              <button type="button" onClick={exportBackup}>Export backup</button>
+              <label className="file-button">Restore backup<input type="file" accept=".json,application/json" onChange={restoreBackup} /></label>
+            </div>
+          </div>
+        </section>
+      </>}
+      {editing && <section className="variation-panel" aria-label="Repertoire" data-sub={sub}>
         <div className="subtabs">
-          {[['moves', 'Potezi'], ['stats', 'Statistika'], ['lines', 'Linije'], ['tools', 'Alati']].map(([id, label]) => (
+          {[['moves', 'Moves'], ['stats', 'Coverage'], ['lines', 'Lines'], ['tools', 'Tools']].map(([id, label]) => (
             <button type="button" key={id} aria-pressed={sub === id} onClick={() => setSub(id)}>{label}</button>
           ))}
         </div>
-        <div role="status" className="saved" data-pane="moves" data-ok={(canSave && saveStatus === 'saved') || undefined}>
-          {!canSave && 'Repertoar se nije mogao učitati. Novi potezi ostaju u ovoj kartici.'}
-          {saveStatus === 'saved' && 'Spremljeno u ovom pregledniku.'}
-          {saveStatus === 'failed' && 'Spremanje nije uspjelo. Pokušaj ponovno prije osvježavanja.'}
-        </div>
         {saveStatus === 'failed' && (
-          <div><button type="button" onClick={() => save(workspace)}>Pokušaj ponovno</button></div>
+          <div><button type="button" onClick={() => save(workspace)}>Try saving again</button></div>
         )}
         <Study
           key={activeSide}
           side={activeSide}
-          active={tab === 'rep' && sub === 'moves' && !puzzle}
+          active={sub === 'moves' && !puzzle}
           repertoire={repertoires[activeSide]}
-          onChange={(next) => updateWorkspace({ ...workspace, repertoires: { ...repertoires, [activeSide]: next } })}
+          onChange={(next) => {
+            if (next.history !== history && next.notes === repertoires[activeSide].notes && next.chapters === repertoires[activeSide].chapters) goTo(next.history, next.variations)
+            else updateWorkspace({ ...workspace, repertoires: { ...repertoires, [activeSide]: next } })
+          }}
           onModel={(next) => { setSelected(null); setNote(''); setModel(next); setTab('model') }}
-          onTrain={(path) => { setTab('train'); setSelected(null); setNote(''); setStart(path); setDrill({ side: activeSide, path }) }}
+          onTrain={(path) => startTraining(activeSide, path)}
         />
-        <div className="tool" data-pane={Object.keys(variations).length ? 'tools' : 'moves'}>
-          <h3>Gotovi repertoari za {activeSide === 'w' ? 'bijelog' : 'crnog'}</h3>
-          <p>Odgovori na najčešće poteze iz majstorskih partija, provjereni Stockfishom. Dodaje se kao zaseban repertoar i možeš ga mijenjati.</p>
-          <Starters side={activeSide} onAdd={addReadyRepertoire} />
-        </div>
-        <div className="tool" data-pane="tools">
-          <h3>Sigurnosna kopija</h3>
-          <p>Sadrži repertoare, napredak treninga, zadatke, dnevnu lekciju i niz dana. Povremeno je spremi izvan preglednika.</p>
-          <div className="move-toolbar">
-          <button type="button" onClick={exportBackup}>Izvezi kopiju</button>
-          <label className="file-button">
-            Vrati kopiju
-            <input type="file" accept=".json,application/json" onChange={restoreBackup} />
-          </label>
-          </div>
-        </div>
-      </section>
-      {tab === 'rep' && sub === 'lines' && (
+      </section>}
+      {editing && sub === 'lines' && (
         <Progress repertoire={repertoires[activeSide]} side={activeSide} cards={cards} now={openedAt}
-          onTrain={(path) => { setTab('train'); setPuzzle(null); setSelected(null); setNote(''); setStart(path); setDrill({ side: activeSide, path }) }} />
+          onTrain={(path) => startTraining(activeSide, path)} />
       )}
       </div>
     </main>

@@ -57,5 +57,5 @@ export function exportPgn({ variations, notes = {} }: Repertoire): string {
     }
     return text + line(node[main], [...path, main], others.length > 0 || Boolean(comment([...path, main])))
   }
-  return `[Event "Linija repertoar"]\n\n${comment([]).trim()}${line(variations, [], true)} *\n`.replace('\n\n ', '\n\n')
+  return `[Event "Linija repertoire"]\n\n${comment([]).trim()}${line(variations, [], true)} *\n`.replace('\n\n ', '\n\n')
 }

@@ -11,7 +11,7 @@ const script = (code: string) => URL.createObjectURL(new Blob([code], { type: 't
 function boot(url: string, name: string) {
   return new Promise<{ worker: Worker; name: string }>((resolve, reject) => {
     const worker = new Worker(url)
-    const fail = () => { clearTimeout(timer); worker.terminate(); reject(new Error('Engine se nije pokrenuo.')) }
+    const fail = () => { clearTimeout(timer); worker.terminate(); reject(new Error('The engine did not start.')) }
     const timer = setTimeout(fail, 8000)
     worker.onerror = (event) => { event.preventDefault(); fail() }
     worker.onmessage = ({ data }) => {
@@ -37,14 +37,14 @@ async function start() {
 export const stopLive = () => stopCurrent?.()
 
 /** Ocjena iz perspektive strane na potezu. Zahtjevi idu jedan po jedan. */
-export function analyse(fen: string, depth = 12, count = 1, skill = 20, onInfo?: (e: Evaluation) => void): Promise<Evaluation> {
+export function analyse(fen: string, depth = 12, count = 1, skill = 20, onInfo?: (e: Evaluation) => void, elo?: number): Promise<Evaluation> {
   const job = queue.then(async () => {
     engine ??= start()
     const { worker, name } = await engine.catch((error) => { engine = undefined; throw error })
     return new Promise<Evaluation>((resolve, reject) => {
       const lines: Line[] = []
       let reached = 0
-      const fail = () => { worker.terminate(); engine = undefined; reject(new Error('Engine ne odgovara.')) }
+      const fail = () => { worker.terminate(); engine = undefined; reject(new Error('The engine is not responding.')) }
       let timer = setTimeout(fail, 20000)
       const result = (best: string) => ({ cp: lines[0]?.cp ?? 0, best, lines: [...lines], depth: reached, name })
       worker.onerror = () => { clearTimeout(timer); fail() }
@@ -67,6 +67,8 @@ export function analyse(fen: string, depth = 12, count = 1, skill = 20, onInfo?:
       stopCurrent = onInfo && (() => worker.postMessage('stop'))
       worker.postMessage(`setoption name MultiPV value ${count}`)
       worker.postMessage(`setoption name Skill Level value ${skill}`)
+      worker.postMessage(`setoption name UCI_LimitStrength value ${elo !== undefined}`)
+      if (elo !== undefined) worker.postMessage(`setoption name UCI_Elo value ${elo}`)
       worker.postMessage(`position fen ${fen}`)
       worker.postMessage(`go depth ${depth}`)
     })

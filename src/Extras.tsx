@@ -16,7 +16,7 @@ export function PlayerBar({ fen, color, me }: { fen: string; color: 'w' | 'b'; m
   return (
     <div className={`player ${turn === color ? 'active' : ''}`}>
       <span className={`avatar ${color}`} aria-hidden="true">♞</span>
-      <span><b>{color === me ? 'Ti' : 'Protivnik'}</b> ({color === 'w' ? 'bijeli' : 'crni'})<small>{taken}{lead > 0 && ` +${lead}`}</small></span>
+      <span><b>{color === me ? 'You' : 'Opponent'}</b> ({color === 'w' ? 'white' : 'black'})<small>{taken}{lead > 0 && ` +${lead}`}</small></span>
     </div>
   )
 }

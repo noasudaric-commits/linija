@@ -18,7 +18,7 @@ test('rating follows results, own mistakes only move the counters', () => {
   assert.equal(nextScore(up, false, 1524).rating, 1500)
   assert.equal(nextScore(up, false, 1524).streak, 0)
   assert.equal(nextScore(start, true).rating, 1500)
-  assert.equal(angleName('Kings_Gambit_Accepted'), 'Primljeni kraljev gambit')
+  assert.equal(angleName('Kings_Gambit_Accepted'), 'Kings Gambit Accepted')
   assert.equal(angleName('Van_Geet_Opening'), 'Van Geet Opening')
   assert.equal(difficulty(900), 'easiest')
   assert.equal(openingAngle("Queen's Gambit Declined"), 'Queens_Gambit_Declined')

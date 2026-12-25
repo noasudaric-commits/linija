@@ -1,15 +1,7 @@
-// Zvukovi: Lichess "sfx" set (Enigmahack, AGPL-3.0+). Fanfara i pogreška su sintetizirani.
-import move from './sounds/Move.mp3?inline'
-import capture from './sounds/Capture.mp3?inline'
-import check from './sounds/Check.mp3?inline'
-import victory from './sounds/Victory.mp3?inline'
-import defeat from './sounds/Defeat.mp3?inline'
-import notify from './sounds/GenericNotify.mp3?inline'
-
-const files = { move, capture, check, victory, defeat, notify }
+// Svi zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod. Nema tuđih snimki.
 let audio: AudioContext | undefined
+let noise: AudioBuffer | undefined
 let muted = localStorage.getItem('linija:muted') === '1'
-const buffers = new Map<string, Promise<AudioBuffer>>()
 
 export const isMuted = () => muted
 export function toggleMuted() {
@@ -26,44 +18,67 @@ function context() {
   return audio
 }
 
-export async function play(name: keyof typeof files, delay = 0) {
-  const ctx = context()
-  if (!ctx) return
-  let buffer = buffers.get(name)
-  if (!buffer) {
-    const data = files[name]
-    buffer = ctx.decodeAudioData(Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer)
-    buffers.set(name, buffer)
-  }
-  const source = ctx.createBufferSource()
-  source.buffer = await buffer
-  source.connect(ctx.destination)
-  source.start(ctx.currentTime + delay)
+/** Glasnoća koja brzo naraste i još brže nestane. */
+function fade(ctx: AudioContext, at: number, level: number, length: number) {
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(level, at + 0.002)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  gain.connect(ctx.destination)
+  return gain
 }
 
-function tones(frequencies: number[], step: number, type: OscillatorType) {
+/** Figura na drvenoj ploči: šum udarca kroz uski pojas i kratka rezonancija drva. */
+function knock(pitch: number, level: number, delay = 0) {
+  const ctx = context()
+  if (!ctx) return
+  const at = ctx.currentTime + 0.005 + delay
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate / 10, ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  const hit = ctx.createBufferSource()
+  const band = ctx.createBiquadFilter()
+  hit.buffer = noise
+  band.type = 'bandpass'
+  band.frequency.value = pitch * 6
+  band.Q.value = 1.2
+  hit.connect(band).connect(fade(ctx, at, level, 0.035))
+  hit.start(at)
+  hit.stop(at + 0.05)
+  for (const [ratio, share, length] of [[1, 0.9, 0.09], [2.7, 0.35, 0.045]]) {
+    const body = ctx.createOscillator()
+    body.frequency.setValueAtTime(pitch * ratio * 1.15, at)
+    body.frequency.exponentialRampToValueAtTime(pitch * ratio, at + 0.03)
+    body.connect(fade(ctx, at, level * share, length))
+    body.start(at)
+    body.stop(at + length + 0.02)
+  }
+}
+
+function tones(frequencies: number[], step: number, level = 0.12, delay = 0) {
   const ctx = context()
   if (!ctx) return
   frequencies.forEach((frequency, i) => {
+    const at = ctx.currentTime + 0.005 + delay + i * step
     const tone = ctx.createOscillator()
-    const gain = ctx.createGain()
-    const at = ctx.currentTime + i * step
-    tone.type = type
+    tone.type = 'triangle'
     tone.frequency.value = frequency
-    gain.gain.setValueAtTime(0.12, at)
-    gain.gain.exponentialRampToValueAtTime(0.001, at + step * 2)
-    tone.connect(gain).connect(ctx.destination)
+    tone.connect(fade(ctx, at, level, 0.28))
     tone.start(at)
-    tone.stop(at + step * 2)
+    tone.stop(at + 0.3)
   })
 }
-export const wrong = () => tones([220, 165], 0.1, 'square')
-export const fanfare = () => tones([523, 659, 784, 1047], 0.09, 'triangle')
+
+export const wrong = () => tones([233, 175], 0.11, 0.16)
+export const fanfare = () => tones([587, 880], 0.09)
+export const notify = () => tones([659], 0, 0.1)
+export const gameOver = (result: 'win' | 'loss' | 'draw') => tones(result === 'win' ? [523, 659, 784, 1047] : result === 'loss' ? [392, 330, 262] : [523, 523], 0.12, 0.12, 0.15)
 
 export function playMove(san: string) {
-  if (san.includes('#')) return void play('victory')
-  if (san.includes('+')) return void play('check')
-  if (san.includes('=')) return void play('notify')
-  void play(san.includes('x') ? 'capture' : 'move')
-  if (san.startsWith('O-O')) void play('move', 0.12) // rokada: kralj pa top
+  if (san.includes('x')) { knock(330, 0.5); knock(210, 0.45, 0.05) } else knock(230, 0.5)
+  if (san.startsWith('O-O')) knock(260, 0.4, 0.11) // rokada: kralj pa top
+  if (san.includes('=')) tones([784], 0, 0.08, 0.06)
+  if (san.includes('+') || san.includes('#')) tones([988], 0, 0.09, 0.05)
 }

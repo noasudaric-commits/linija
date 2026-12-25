@@ -1,5 +1,5 @@
 import type { Puzzle } from './backup.ts'
-import { croatian, plural } from './croatian.ts'
+import { plural } from './plural.ts'
 import { insights, kindNames, type GameStat } from './insights.ts'
 import { openingAngle } from './puzzles.ts'
 
@@ -30,15 +30,15 @@ export function personalSources(own: Puzzle[], stats: GameStat[], repertoire: st
   const names = [...new Set([...[...played].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name]) => name), ...repertoire])].slice(0, 8)
   return {
     own,
-    openings: names.map((name) => ({ angle: openingAngle(name), why: `${croatian(name)}: ${played.has(name) ? `igraš je u ${plural(played.get(name)!, 'analiziranoj partiji', 'analizirane partije', 'analiziranih partija')}` : 'imaš je u repertoaru'}.` })),
-    themes: found.kinds.filter((k) => kindNames[k.kind][1] !== 'own').slice(0, 3).map((k) => ({ angle: kindNames[k.kind][1], why: `${kindNames[k.kind][0]}: u tvojim partijama ${plural(k.n, 'put', 'puta', 'puta')}.` })),
+    openings: names.map((name) => ({ angle: openingAngle(name), why: `${name}: ${played.has(name) ? `you played it in ${plural(played.get(name)!, 'analysed game', 'analysed games')}` : 'it is in your repertoire'}.` })),
+    themes: found.kinds.filter((k) => kindNames[k.kind][1] !== 'own').slice(0, 3).map((k) => ({ angle: kindNames[k.kind][1], why: `${kindNames[k.kind][0]}: ${plural(k.n, 'time', 'times')} in your games.` })),
   }
 }
 
 /** Sljedeći zadatak: prvo dospjeli promašaji, zatim naizmjence tvoja pogreška, otvaranje i slaba tema. */
 export async function nextPersonal(sources: Sources, retries: Retries, seen: string[], turn: number, load: (angle: string) => Promise<Puzzle | undefined>, now: number): Promise<Puzzle | null> {
   const due = Object.values(retries).filter((r) => r.due <= now && r.puzzle.fen !== seen[0]).sort((a, b) => a.due - b.due)[0]
-  if (due) return { ...due.puzzle, why: 'Ovaj si zadatak promašio, pa se vraća na ponavljanje.' }
+  if (due) return { ...due.puzzle, why: 'You missed this one before, so it is back for review.' }
   const waiting = new Set(Object.keys(retries))
   const mine = sources.own.filter((p) => !waiting.has(p.fen))
   // Neviđene pogreške dolaze prve, a zatim one koje dugo nisi vidio.
@@ -50,7 +50,7 @@ export async function nextPersonal(sources: Sources, retries: Retries, seen: str
     try { const found = await load(source.angle); return found ? { ...found, why: source.why } : null } catch (error) { problem = error; return null }
   }
   const order = [
-    async () => (own ? { ...own, why: `Iz tvoje partije: odigrao si ${own.played}, a postoji bolji potez.` } : null),
+    async () => (own ? { ...own, why: `From your game: you played ${own.played}, but there is a better move.` } : null),
     () => from(sources.openings),
     () => from(sources.themes),
   ]

@@ -1,19 +1,18 @@
 import { Chess } from 'chess.js'
 import type { Puzzle } from './backup.ts'
-import { croatian, knownFamilies } from './croatian.ts'
 
 export const themes: [string, string][] = [
-  ['mix', 'Miješano'], ['mateIn1', 'Mat u 1'], ['mateIn2', 'Mat u 2'], ['mateIn3', 'Mat u 3'], ['backRankMate', 'Mat na osnovnom redu'],
-  ['fork', 'Vilica'], ['pin', 'Vezivanje'], ['skewer', 'Ražanj'], ['discoveredAttack', 'Otkriveni napad'], ['sacrifice', 'Žrtva'],
-  ['hangingPiece', 'Nebranjena figura'], ['trappedPiece', 'Zarobljena figura'], ['deflection', 'Skretanje'], ['attraction', 'Privlačenje'],
-  ['defensiveMove', 'Obrana'], ['quietMove', 'Tihi potez'], ['promotion', 'Promocija'], ['opening', 'Otvaranje'], ['middlegame', 'Središnjica'], ['endgame', 'Završnica'],
+  ['mix', 'Mixed'], ['mateIn1', 'Mate in 1'], ['mateIn2', 'Mate in 2'], ['mateIn3', 'Mate in 3'], ['backRankMate', 'Back-rank mate'],
+  ['fork', 'Fork'], ['pin', 'Pin'], ['skewer', 'Skewer'], ['discoveredAttack', 'Discovered attack'], ['sacrifice', 'Sacrifice'],
+  ['hangingPiece', 'Hanging piece'], ['trappedPiece', 'Trapped piece'], ['deflection', 'Deflection'], ['attraction', 'Attraction'],
+  ['defensiveMove', 'Defence'], ['quietMove', 'Quiet move'], ['promotion', 'Promotion'], ['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame'],
 ]
 
 /** Lichess otvaranja u puzzlima piše bez apostrofa i s podvlakama: "King's Gambit" je Kings_Gambit. */
 export const openingAngle = (name: string) => name.replace(/['’.,]/g, '').trim().replace(/\s+/g, '_')
 
-/** Hrvatski naziv za Lichessovu oznaku otvaranja; nepoznata ostaje na engleskom. */
-export const angleName = (angle: string) => croatian(knownFamilies.find((name) => openingAngle(name) === angle) ?? angle.replaceAll('_', ' '))
+/** Čitljiv naziv teme ili otvaranja. */
+export const angleName = (angle: string) => themes.find(([id]) => id === angle)?.[1] ?? angle.replaceAll('_', ' ')
 
 type Raw = { game: { pgn: string }; puzzle: { rating: number; solution: string[]; themes: string[] } }
 
@@ -30,10 +29,10 @@ export const difficulty = (rating: number) => (rating < 1050 ? 'easiest' : ratin
 
 export async function downloadPuzzles(angle: string, rating: number): Promise<Puzzle[]> {
   const response = await fetch(`https://lichess.org/api/puzzle/batch/${encodeURIComponent(angle)}?nb=15&difficulty=${difficulty(rating)}`)
-    .catch(() => { throw new Error('Lichess nije dostupan. Provjeri internet.') })
-  if (!response.ok) throw new Error(response.status === 429 ? 'Previše zahtjeva, pričekaj minutu.' : 'Za taj izbor nema zadataka.')
+    .catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
+  if (!response.ok) throw new Error(response.status === 429 ? 'Too many requests. Wait a minute.' : 'There are no puzzles for that choice.')
   const { puzzles }: { puzzles: Raw[] } = await response.json()
-  if (!puzzles.length) throw new Error('Za taj izbor nema zadataka.')
+  if (!puzzles.length) throw new Error('There are no puzzles for that choice.')
   return puzzles.map(toPuzzle)
 }
 

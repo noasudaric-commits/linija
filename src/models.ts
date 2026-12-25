@@ -14,8 +14,8 @@ export function listModels(raw: Raw[], side: 'w' | 'b'): ModelGame[] {
 }
 
 async function get(url: string) {
-  const response = await fetch(url).catch(() => { throw new Error('Lichess nije dostupan. Provjeri internet.') })
-  if (!response.ok) throw new Error(response.status === 429 ? 'Previše zahtjeva, pričekaj minutu.' : `Lichess: greška ${response.status}.`)
+  const response = await fetch(url).catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
+  if (!response.ok) throw new Error(response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
   return response
 }
 
@@ -64,7 +64,7 @@ export async function findPlans(fen: string, side: 'w' | 'b', progress: (text: s
   const chosen = listModels(topGames, side)
   const models: Model[] = []
   for (const [i, game] of chosen.entries()) {
-    progress(`Čitam partiju ${i + 1}/${chosen.length}…`)
+    progress(`Reading game ${i + 1}/${chosen.length}…`)
     models.push(await loadModel(game, fen, side))
     await new Promise((r) => setTimeout(r, 250))
   }

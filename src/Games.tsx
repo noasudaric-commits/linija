@@ -3,16 +3,16 @@ import { Chess } from 'chess.js'
 import { summarize } from './summary'
 import { percent } from './explorer'
 import { playerKey } from './account'
-import { croatian, plural } from './croatian'
+import { plural } from './plural.ts'
 import { analyse } from './engine'
 import { deviationsKey, findMistakes, isReviewing, loadPuzzles, opened, saveReview, stopReview, unseen } from './review'
-import { isMe, readMe, saveMe } from './me.ts'
+import { isMe, readMe } from './me.ts'
 import Insights from './Insights.tsx'
 import { readStats } from './insights.ts'
 import type { Puzzle } from './backup'
 import { applyGames, costly, downloadGames, habits, reviewGames, type GameReport, type Site } from './games.ts'
 import { moveText } from './lines.ts'
-import { login, loginProblem, readAccount } from './account'
+import Accounts from './Accounts.tsx'
 import { type Cards } from './schedule'
 import type { Parked } from './library.ts'
 import type { RepertoireSide } from './repertoireStorage'
@@ -48,7 +48,6 @@ function loadPlayer(): Player | null {
 }
 
 
-
 type Props = {
   repertoires: Record<RepertoireSide, Parked[]>
   onOpen: (side: RepertoireSide, path: string[], book: number) => void
@@ -60,13 +59,15 @@ type Props = {
   onPractice: (source: string) => void
   /** Uključeno je praćenje vlastitih partija. */
   onTrack: () => void
+  onAccounts: () => void
   onReview: (report: GameReport) => void
 }
 
-export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice, onTrack, onReview }: Props) {
+export default function Games({ repertoires, onOpen, onPuzzle, preview, onPreview, cards, onCards, onPractice, onTrack, onAccounts, onReview }: Props) {
   const [user, setUser] = useState(() => opened.user || (loadPlayer()?.user ?? ''))
   const [pgn, setPgn] = useState(opened.pgn)
   const [busy, setBusy] = useState(false)
+  const [view, setView] = useState<'games' | 'report'>('games')
   const [stats, setStats] = useState(() => readStats(localStorage))
   // Već analizirane partije ne analiziraju se ponovno ni nakon osvježavanja.
   const [mistakes, setMistakes] = useState(() => {
@@ -75,12 +76,13 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   })
   const [filter, setFilter] = useState<'all' | 'you' | 'gap' | 'mistakes'>('all')
   const stop = useRef(false)
+  const [most, setMost] = useState(50)
+  const [other, setOther] = useState('')
   const [status, setStatus] = useState('')
+  const [me, setMe] = useState(() => readMe(localStorage))
+  const [from, setFrom] = useState(() => { const p = loadPlayer(); return p && opened.pgn && p.user.toLowerCase() === opened.user.trim().toLowerCase() ? `${p.site} ${p.user.toLowerCase()}` : '' })
   const reports = useMemo(() => (pgn && user ? reviewGames(pgn, user, repertoires) : []), [pgn, user, repertoires])
   const scores = useMemo(() => (pgn && user ? summarize(pgn, user) : []), [pgn, user])
-  const now = new Date()
-  const month = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`
-  const name = encodeURIComponent(user.trim().toLowerCase())
 
   function show(text: string, player: string) {
     opened.pgn = text
@@ -90,16 +92,21 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
 
   async function download(site: Site, player: string) {
     setBusy(true)
-    setStatus('Dohvaćam partije…')
+    setStatus('Loading games…')
+    let ok = false
     try {
+      setUser(player)
       const text = await downloadGames(site, player)
       show(text, player)
-      setStatus(text.trim() ? 'Partije su učitane.' : 'Nema odigranih partija.')
+      setStatus(text.trim() ? '' : 'This player has no games yet.')
       try { localStorage.setItem(playerKey, JSON.stringify({ user: player.trim(), site })) } catch { /* ime vrijedi do osvježavanja */ }
+      setFrom(`${site} ${player.trim().toLowerCase()}`)
+      ok = true
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Partije nisu dohvaćene.')
+      setStatus(error instanceof Error ? error.message : 'The games could not be loaded.')
     }
     setBusy(false)
+    return ok
   }
 
   // Zapamćenom igraču partije se dohvaćaju same, jednom po otvaranju stranice.
@@ -123,21 +130,20 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     try {
       while (isReviewing()) await new Promise((r) => setTimeout(r, 50))
       for (const [i, report] of list.entries()) {
-        const result = await findMistakes(report, (text) => setStatus(`Partija ${i + 1}/${list.length}, ${text}`), () => stop.current, user.trim().toLowerCase())
+        const result = await findMistakes(report, (text) => setStatus(`Game ${i + 1}/${list.length}, ${text}`), () => stop.current, user.trim().toLowerCase())
         if (!result) break
         count += result.found.length
         saveReview(result)
         setMistakes((old) => ({ ...old, [report.id]: result.found }))
         setStats(readStats(localStorage))
       }
-      setStatus(`Pronađenih pogrešaka: ${count}. Možeš ih vježbati u kartici Zadaci.`)
+      setStatus(`Mistakes found: ${count}. Practise them in Puzzles, My puzzles.`)
     } catch {
-      setStatus('Analiza ili spremanje nije uspjelo.')
+      setStatus('The analysis or saving failed.')
     }
     setBusy(false)
   }
 
-  const [me, setMe] = useState(() => readMe(localStorage))
   const [reviewed, setReviewed] = useState(readReviewed)
   const [openedAt] = useState(() => Date.now())
   const counted = useMemo(() => applyGames(cards, reports, repertoires, reviewed, openedAt), [cards, reports, repertoires, reviewed, openedAt])
@@ -145,7 +151,7 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
     onCards(counted.cards)
     setReviewed(counted.seen)
     try { localStorage.setItem(reviewedKey, JSON.stringify(counted.seen)) } catch { /* iste pozicije ionako više nisu dospjele */ }
-    setStatus(`U trening je uračunato: ${plural(counted.hits, 'pogođena pozicija', 'pogođene pozicije', 'pogođenih pozicija')}.`)
+    setStatus(`Counted as training: ${plural(counted.hits, 'position', 'positions')}.`)
   }
   const mine = useMemo(() => habits(reports, 'you'), [reports])
   const theirs = useMemo(() => habits(reports, 'gap'), [reports])
@@ -172,17 +178,16 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   }, [mine, theirs])
   const waiting = useMemo(() => unseen(reports, stats).slice(0, 20), [reports, stats])
   const shown = reports.filter((r) => filter === 'all' || (filter === 'mistakes' ? mistakes[r.id]?.length : r.kind === filter))
-  const account = readAccount()
   const habit = ({ report: r, count }: { report: GameReport; count: number }) => {
     const id = idOf(r)
     const chosen = preview !== null && id === idOf(preview)
     return (
       <div className="habit" key={id} data-chosen={chosen || undefined}>
         <button type="button" aria-pressed={chosen} onClick={() => onPreview(chosen ? null : r)}>
-          <span className="san"><b>{moveText([...r.path, r.played ?? ''])}</b><small>{r.kind === 'you' ? `Ti si skrenuo, repertoar kaže ${r.expected.join(' / ')}` : 'Protivnik je iznenadio, nemaš odgovor'}</small></span>
-          <span>{plural(count, 'put', 'puta', 'puta')}{costs[id] >= 10 && <em>−{(costs[id] / 100).toFixed(1).replace('.', ',')}</em>}</span>
+          <span className="san"><b>{moveText([...r.path, r.played ?? ''])}</b><small>{r.kind === 'you' ? `You left your repertoire, which says ${r.expected.join(' / ')}` : 'Your opponent surprised you, you have no answer'}</small></span>
+          <span>{plural(count, 'time', 'times')}{costs[id] >= 10 && <em>−{(costs[id] / 100).toFixed(1)}</em>}</span>
         </button>
-        {chosen && <button type="button" className="quiet" onClick={() => onOpen(r.color, r.path, r.book)}>{r.kind === 'you' ? 'Otvori u repertoaru' : 'Dodaj odgovor'}</button>}
+        {chosen && <button type="button" className="quiet" onClick={() => onOpen(r.color, r.path, r.book)}>{r.kind === 'you' ? 'Open in repertoire' : 'Add an answer'}</button>}
       </div>
     )
   }
@@ -195,73 +200,68 @@ export default function Games({ repertoires, onOpen, onPuzzle, preview, onPrevie
   }, [reports, count, user])
 
   return (
-    <section className="variation-panel" aria-label="Partije">
-      {!reports.length && <p>Upiši svoje korisničko ime s Lichessa ili Chess.coma i dohvati partije. Linija će pokazati gdje skrećeš s repertoara i koje te pogreške najviše koštaju.</p>}
-      {main && <p className="lead">{Object.keys(costs).length ? main.report.kind === 'you' ? 'Najviše te košta skretanje' : 'Najviše te košta protivnikovo iznenađenje' : main.report.kind === 'you' ? 'Najčešće skrećeš potezom' : 'Protivnici te najčešće iznenade potezom'} {main.report.played} nakon {main.report.path.length ? moveText(main.report.path) : 'početka'}: {plural(main.count, 'put', 'puta', 'puta')} u {plural(reports.length, 'partiji', 'partije', 'partija')}.</p>}
-      {mine.length + theirs.length > 0 && <div className="habits">{ranked.slice(0, 12).map(habit)}<p className="why">Crveni broj je ukupni gubitak u pješacima u tim partijama, po ocjeni Stockfisha.</p></div>}
-      <Insights stats={stats.filter((g) => g.user === user.trim().toLowerCase())} onPractice={onPractice} />
-      {counted.hits > 0 && <div className="notice"><p>U ovim partijama iz repertoara si pogodio {plural(counted.hits, 'poziciju', 'pozicije', 'pozicija')} za ponavljanje.</p><button type="button" onClick={countGames}>Uračunaj u trening</button></div>}
-      <details className="source" open={!reports.length || undefined}><summary>Račun i izvor partija</summary><div className="stack">
-      {!window.claude && (account
-        ? <p>Povezan Lichess račun: <b>{account}</b></p>
-        : <button type="button" onClick={() => void login()}>Poveži Lichess račun</button>)}
-      {loginProblem() && <p>{loginProblem()}</p>}
-      <input placeholder="Tvoje korisničko ime" aria-label="Korisničko ime" value={user} disabled={busy} onChange={(e) => { opened.user = e.target.value; setUser(e.target.value) }} />
-      {name && (
-        <p>Ručno preuzimanje: <a target="_blank" rel="noreferrer" href={`https://lichess.org/api/games/user/${name}?max=50`}>Lichess</a> ili{' '}
-          <a target="_blank" rel="noreferrer" href={`https://api.chess.com/pub/player/${name}/games/${month}/pgn`}>Chess.com (ovaj mjesec)</a></p>
-      )}
-      {name && !window.claude && (
-        <div className="move-toolbar">
-          {(['Lichess', 'Chess.com'] as const).map((site) => (
-            <button type="button" key={site} disabled={busy} onClick={() => download(site, user)}>Dohvati s {site === 'Lichess' ? 'Lichessa' : 'Chess.coma'}</button>
-          ))}
-        </div>
-      )}
-      {pgn && user.trim() && !window.claude && (
-        <label className="check"><input type="checkbox" checked={isMe(me, user)} onChange={(e) => { const next = saveMe(localStorage, user, e.target.checked); setMe(next); if (e.target.checked) onTrack() }} />Ovo je moje ime: nove partije dohvati i analiziraj same</label>
-      )}
-      <label className="file-button">Učitaj PGN datoteku<input type="file" accept=".pgn,.txt" onChange={async (e) => show((await e.target.files?.[0]?.text()) ?? '', user)} /></label>
-      </div></details>
-      {pgn && user && !reports.length && <p>Nema partija za to korisničko ime.</p>}
+    <section className="variation-panel" aria-label="Games">
+      <Accounts me={me} busy={busy} shown={from} onMe={(next) => { setMe(next); onAccounts(); if (next.length) onTrack() }} onLoad={download} />
       <p role="status">{status}</p>
-      {busy && status.startsWith('Partija') && <button type="button" onClick={() => { stop.current = true }}>Zaustavi analizu</button>}
-      {reports.length > 0 && waiting.length > 0 && !busy && <button type="button" className="primary" onClick={() => run(waiting)}>Nađi pogreške u {plural(waiting.length, 'partiji', 'partije', 'partija')}</button>}
-      {scores.length > 0 && (
-        <table className="score">
-          <thead><tr><th>Tvoj učinak</th><th>Partija</th><th>Pobjede</th><th>Bodovi</th></tr></thead>
-          <tbody>{scores.map((s) => (
-            <tr key={s.name}><td>{s.name.replace(/^(.*) \((bijeli|crni)\)$/, (_, name, side) => `${croatian(name)} (${side})`)}</td><td>{s.n}</td><td>{percent(s.wins, s.n)}%</td><td>{percent(s.wins + s.draws / 2, s.n)}%</td></tr>
-          ))}</tbody>
-        </table>
-      )}
-      {reports.length > 0 && (
-        <div className="subtabs" role="group" aria-label="Prikaži partije">
-          {([['all', 'Sve'], ['you', 'Moja odstupanja'], ['gap', 'Protivnikova'], ['mistakes', 'S pogreškama']] as const).map(([id, label]) => (
-            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+      {busy && status.startsWith('Game ') && <button type="button" onClick={() => { stop.current = true }}>Stop analysis</button>}
+      {!reports.length && !busy && <p>Connect an account to see your games here. Review any of them move by move, and see where you leave your repertoire.</p>}
+      {pgn && user && !reports.length && !busy && <p>No games were found for that username.</p>}
+      {reports.length > 0 && <div className="subtabs" role="group" aria-label="View">
+        <button type="button" aria-pressed={view === 'games'} onClick={() => setView('games')}>Games ({reports.length})</button>
+        <button type="button" aria-pressed={view === 'report'} onClick={() => setView('report')}>Report</button>
+      </div>}
+      {reports.length > 0 && waiting.length > 0 && !busy && <button type="button" onClick={() => run(waiting)}>Find mistakes in {plural(waiting.length, 'game', 'games')}</button>}
+      {view === 'report' && reports.length > 0 && <>
+        {main && <p className="lead">{Object.keys(costs).length ? main.report.kind === 'you' ? 'What costs you most is playing' : 'The surprise that costs you most is' : main.report.kind === 'you' ? 'You most often leave your repertoire with' : 'Opponents most often surprise you with'} {main.report.played} {main.report.path.length ? `after ${moveText(main.report.path)}` : 'on the first move'}: {plural(main.count, 'time', 'times')} in {plural(reports.length, 'game', 'games')}.</p>}
+        {mine.length + theirs.length > 0 && <div className="habits">{ranked.slice(0, 12).map(habit)}<p className="why">The red number is the total loss in pawns across those games, by Stockfish’s evaluation.</p></div>}
+        {counted.hits > 0 && <div className="notice"><p>In these games you played {plural(counted.hits, 'repertoire position', 'repertoire positions')} due for review correctly.</p><button type="button" onClick={countGames}>Count as training</button></div>}
+        <Insights stats={stats.filter((g) => g.user === user.trim().toLowerCase())} onPractice={onPractice} />
+        {scores.length > 0 && (
+          <table className="score">
+            <thead><tr><th>Your results</th><th>Games</th><th>Wins</th><th>Score</th></tr></thead>
+            <tbody>{scores.map((s) => (
+              <tr key={s.name}><td>{s.name}</td><td>{s.n}</td><td>{percent(s.wins, s.n)}%</td><td>{percent(s.wins + s.draws / 2, s.n)}%</td></tr>
+            ))}</tbody>
+          </table>
+        )}
+      </>}
+      {view === 'games' && reports.length > 0 && <>
+        <label className="field">Show
+          <select value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setMost(50) }}>
+            <option value="all">All games</option><option value="you">Games where I left my repertoire</option><option value="gap">Games where the opponent surprised me</option><option value="mistakes">Games with mistakes found</option>
+          </select>
+        </label>
+        {!shown.length && <p>No such games.</p>}
+        {shown.slice(0, most).map((r) => (
+          <article className="game" key={r.id}>
+            <span className="result" data-score={r.score ?? undefined}>{r.score === 1 ? 'Won' : r.score === 0 ? 'Lost' : r.score === 0.5 ? 'Draw' : '–'}</span>
+            <span className="san"><b>{r.title.replace(/ (1-0|0-1|1\/2-1\/2|\*)?$/, '')}</b><small>{r.kind === 'you' ? `You played ${r.played}, your repertoire says ${r.expected.join(' / ')}`
+              : r.kind === 'gap' ? `No answer to ${r.played} in your repertoire`
+              : !r.path.length ? 'No repertoire line for this game' : `In your repertoire until move ${Math.ceil(r.path.length / 2)}`}</small></span>
+            <button type="button" className="primary" onClick={() => onReview(r)}>Review</button>
+            <div className="move-list">
+              {r.path.length > 0 && <button type="button" className="quiet" onClick={() => onOpen(r.color, r.path, r.book)}>Open in repertoire</button>}
+              {!mistakes[r.id] && <button type="button" className="quiet" disabled={busy} onClick={() => run([r])}>Find mistakes</button>}
+              {mistakes[r.id]?.map((m) => (
+                <button type="button" className="mistake" key={m.fen} onClick={() => onPuzzle(m)}>
+                  {Math.floor((m.ply ?? 0) / 2) + 1}{(m.ply ?? 0) % 2 ? '…' : '.'} {m.played}{(m.loss ?? 0) >= 300 ? '??' : '?'}
+                </button>
+              ))}
+              {mistakes[r.id]?.length === 0 && <small>No big mistakes.</small>}
+            </div>
+          </article>
+        ))}
+        {shown.length > most && <button type="button" onClick={() => setMost(most + 50)}>Show more games</button>}
+      </>}
+      <details className="source"><summary>Another player or a PGN file</summary><div className="stack">
+        <input placeholder="Username" aria-label="Another player’s username" value={other} disabled={busy} onChange={(e) => setOther(e.target.value)} />
+        {!window.claude && <div className="move-toolbar">
+          {(['Lichess', 'Chess.com'] as const).map((site) => (
+            <button type="button" key={site} disabled={busy || !other.trim()} onClick={() => void download(site, other)}>Load from {site}</button>
           ))}
-        </div>
-      )}
-      {reports.length > 0 && !shown.length && <p>Nema takvih partija.</p>}
-      {shown.map((r) => (
-        <article key={r.id}>
-          <strong>{r.title}</strong>
-          <p>{r.kind === 'you' ? `Skrenuo si: ${r.played}, repertoar kaže ${r.expected.join(' / ')}`
-            : r.kind === 'gap' ? `Rupa: nemaš odgovor na ${r.played}`
-            : !r.path.length ? 'U repertoaru još nema linije za ovu partiju.'
-            : `Priprema završava nakon ${Math.ceil(r.path.length / 2)}. poteza`}{r.path.length > 0 && <small> ({r.bookName})</small>}</p>
-          <button type="button" className="wanted" onClick={() => onReview(r)}>Pregled partije</button>{' '}
-          <button type="button" onClick={() => onOpen(r.color, r.path, r.book)}>Otvori poziciju</button>{' '}
-          <button type="button" disabled={busy} onClick={() => run([r])}>Nađi pogreške</button>
-          {mistakes[r.id] && (mistakes[r.id].length ? (
-            <div className="move-list">{mistakes[r.id].map((m) => (
-              <button type="button" className="mistake" key={m.fen} onClick={() => onPuzzle(m)}>
-                {Math.floor((m.ply ?? 0) / 2) + 1}{(m.ply ?? 0) % 2 ? '…' : '.'} {m.played}{(m.loss ?? 0) >= 300 ? '??' : '?'}
-              </button>
-            ))}</div>
-          ) : <p>Bez većih pogrešaka.</p>)}
-        </article>
-      ))}
+        </div>}
+        <label className="file-button">Open a PGN file<input type="file" accept=".pgn,.txt" onChange={async (e) => { const player = other.trim() || user; setUser(player); show((await e.target.files?.[0]?.text()) ?? '', player) }} /></label>
+      </div></details>
     </section>
   )
 }

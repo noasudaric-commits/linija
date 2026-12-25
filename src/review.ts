@@ -25,7 +25,7 @@ export async function findMistakes(report: GameReport, progress: (text: string) 
   const evals: Eval[] = []
   for (const [i, fen] of fens.entries()) {
     if (stopped()) return null
-    progress(`potez ${Math.ceil(i / 2)}/${Math.ceil(fens.length / 2)}`)
+    progress(`move ${Math.ceil(i / 2)}/${Math.ceil(fens.length / 2)}`)
     const position = new Chess(fen)
     evals.push(position.isGameOver()
       ? { cp: position.isCheckmate() ? -10000 : 0, best: '' }
@@ -66,7 +66,7 @@ export async function reviewMine(books: Record<RepertoireSide, Parked[]>, max: n
   let turns = 0
   try {
     for (const me of readMe(localStorage)) {
-      progress('Provjeravam nove partije…')
+      progress('Checking for new games…')
       const pgn = await downloadGames(me.site, me.user)
       if (halted) break
       if (!opened.user || isMe([me], opened.user)) { opened.user = me.user; opened.pgn = pgn; opened.auto = true }
@@ -75,7 +75,7 @@ export async function reviewMine(books: Record<RepertoireSide, Parked[]>, max: n
       refresh()
       const list = unseen(reports, readStats(localStorage)).slice(0, max - count)
       for (const [i, report] of list.entries()) {
-        const result = await findMistakes(report, () => progress(`Analiziram nove partije: ${i + 1}/${list.length}`), () => halted, me.user.toLowerCase())
+        const result = await findMistakes(report, () => progress(`Analysing new games: ${i + 1}/${list.length}`), () => halted, me.user.toLowerCase())
         if (!result) break
         saveReview(result)
         count++

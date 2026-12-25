@@ -21,10 +21,10 @@ export function summarize(pgn: string, user: string): Score[] {
     if (!color || !['1-0', '0-1', '1/2-1/2'].includes(h.Result ?? '')) continue
     const win = h.Result === (color === 'w' ? '1-0' : '0-1')
     const draw = h.Result === '1/2-1/2'
-    const opening = game.history({ verbose: true }).reduce((name, m) => openings[epd(m.after)] ?? name, 'Nepoznato otvaranje')
-    add(scores, 'Ukupno', win, draw)
-    add(scores, color === 'w' ? 'Bijelima' : 'Crnima', win, draw)
-    add(openingScores, `${opening.split(':')[0]} (${color === 'w' ? 'bijeli' : 'crni'})`, win, draw)
+    const opening = game.history({ verbose: true }).reduce((name, m) => openings[epd(m.after)] ?? name, 'Unknown opening')
+    add(scores, 'Total', win, draw)
+    add(scores, color === 'w' ? 'As White' : 'As Black', win, draw)
+    add(openingScores, `${opening.split(':')[0]} (${color === 'w' ? 'white' : 'black'})`, win, draw)
   }
   return [...scores.values(), ...[...openingScores.values()].sort((a, b) => b.n - a.n).slice(0, 8)]
 }

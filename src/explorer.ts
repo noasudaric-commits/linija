@@ -2,7 +2,7 @@ export type Result = { white: number; draws: number; black: number }
 export type Stats = Result & { moves: (Result & { san: string })[] }
 
 export const allRatings = ['0', '1000', '1200', '1400', '1600', '1800', '2000', '2200', '2500']
-export const allSpeeds: Record<string, string> = { bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'klasični' }
+export const allSpeeds: Record<string, string> = { bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'classical' }
 export type Filter = { ratings: string[]; speeds: string[] }
 export const defaultFilter: Filter = { ratings: ['1200', '1400'], speeds: ['blitz', 'rapid'] }
 
@@ -12,8 +12,8 @@ export const statsKey = (filter: Filter | null, fen: string) => `${filter ? `${f
 export function filterText({ ratings, speeds }: Filter) {
   const top = allRatings[allRatings.indexOf(ratings.at(-1)!) + 1]
   const next = ratings.every((x, i) => !i || allRatings.indexOf(x) === allRatings.indexOf(ratings[i - 1]) + 1)
-  const range = next ? `${ratings[0]}${top ? ` do ${Number(top) - 1}` : ' i više'}` : ratings.join(', ')
-  return `Rejting ${range}, ${speeds.map((x) => allSpeeds[x]).join(', ').replace(/, ([^,]*)$/, ' i $1')}`
+  const range = next ? `${ratings[0]}${top ? `–${Number(top) - 1}` : '+'}` : ratings.join(', ')
+  return `Rating ${range}, ${speeds.map((x) => allSpeeds[x]).join(', ').replace(/, ([^,]*)$/, ' and $1')}`
 }
 
 export function readFilter(raw: string | null): Filter {
@@ -37,8 +37,8 @@ export async function fetchStats(fen: string, filter: Filter | null, token: stri
   // Bez rejtinga pita bazu majstora, koja radi i bez prijave.
   const query = new URLSearchParams(filter ? { variant: 'standard', fen, ratings: filter.ratings.join(), speeds: filter.speeds.join(), moves: '12', topGames: '0', recentGames: '0' } : { fen, moves: '12', topGames: '0' })
   const response = await fetch(`https://explorer.lichess.org/${filter ? 'lichess' : 'masters'}?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-    .catch(() => { throw new Error('Lichess nije dostupan. Provjeri internet.') })
-  if (!response.ok) throw new Error(response.status === 401 ? 'Za statistiku po rejtingu poveži Lichess račun.' : response.status === 429 ? 'Previše zahtjeva, pričekaj minutu.' : `Lichess: greška ${response.status}.`)
+    .catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
+  if (!response.ok) throw new Error(response.status === 401 ? 'Connect Lichess to see statistics by rating.' : response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
   const { white, draws, black, moves }: Stats = await response.json()
   // Sprema se samo ono što se prikazuje, da stane više pozicija.
   return { white, draws, black, moves: moves.map(({ san, white, draws, black }) => ({ san, white, draws, black })) }

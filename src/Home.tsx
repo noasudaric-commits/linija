@@ -6,12 +6,12 @@ import { kindNames, readStats } from './insights.ts'
 import { loadPuzzles } from './review'
 import type { Puzzle } from './backup'
 import { lessonSize, readLesson } from './lesson.ts'
-import { moveText, openingLines } from './lines.ts'
+import { openingLines } from './lines.ts'
 import { openings } from './openings'
 import { epd } from './explorer'
 import { backupDue, streakKey } from './backup'
 import { progress, quota, type Cards, type Daily } from './schedule'
-import { croatian, plural } from './croatian'
+import { plural } from './plural.ts'
 import { analyseCoverage, readGoal } from './coverage.ts'
 import { readToken } from './account'
 import { readFilter, statsKey, type Stats } from './explorer.ts'
@@ -24,17 +24,17 @@ type Side = 'w' | 'b'
 type Props = {
   repertoires: Record<Side, Repertoire>; cards: Cards; now: number; daily: Daily; limit: number; savedAt: number; onBackup: () => void; onFix: (puzzle: Puzzle) => void; onPractice: (source: string) => void
   onTrain: (side: Side, path: string[]) => void
-  onStart: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
+  onStart: () => void; onCreate: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
   books: Record<Side, Parked[]>
 }
 
-const waiting = (n: number) => plural(n, 'pozicija čeka ponavljanje', 'pozicije čekaju ponavljanje', 'pozicija čeka ponavljanje')
+const waiting = (n: number) => `${plural(n, 'position', 'positions')} to review`
 
 function readStreak(): { days: number; lines: number } {
   try { return JSON.parse(localStorage.getItem(streakKey) ?? 'null') ?? { days: 0, lines: 0 } } catch { return { days: 0, lines: 0 } }
 }
 
-/** Pokrivenost i najveće rupe iz već preuzete statistike; repertoar bez podataka se izostavlja. */
+/** Pokrivenost iz već preuzete statistike; repertoar bez podataka se izostavlja. */
 function readCoverage(books: Record<Side, Parked[]>) {
   let cache: Record<string, Stats> = {}
   try { cache = JSON.parse(localStorage.getItem('linija:stats') ?? '{}') ?? {} } catch { /* nema statistike */ }
@@ -42,8 +42,8 @@ function readCoverage(books: Record<Side, Parked[]>) {
   const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
   return (['w', 'b'] as const).flatMap((side) => books[side].flatMap(({ repertoire }, book) => {
     let seen = 0
-    const { done, unknown, gaps } = analyseCoverage(repertoire.variations, side, (path) => { const s = cache[statsKey(filter, at(path))]; if (s) seen++; return s }, readGoal(localStorage))
-    return seen ? [{ side, book, done, unknown, gap: gaps[0] }] : []
+    const { done, unknown } = analyseCoverage(repertoire.variations, side, (path) => { const s = cache[statsKey(filter, at(path))]; if (s) seen++; return s }, readGoal(localStorage))
+    return seen ? [{ side, book, done, unknown }] : []
   }))
 }
 
@@ -55,14 +55,13 @@ function Ring({ part }: { part: number }) {
   )
 }
 
-export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onGames, onLesson, onSelect }: Props) {
+export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onCreate, onGames, onLesson, onSelect }: Props) {
   const sides = (['w', 'b'] as const).map((side) => ({ side, ...progress(repertoires[side].variations, [], side, cards, now) }))
   const sum = (key: 'total' | 'learned' | 'due') => sides[0][key] + sides[1][key]
   const today = quota(sum('due'), daily, limit)
   const next = [...sides].sort((a, b) => b.due - a.due)[0]
   const streak = readStreak()
   const [coverage] = useState(() => readCoverage(books))
-  const worst = coverage.filter((c) => c.gap).sort((a, b) => b.gap.reach - a.gap.reach)[0]
   const [lesson] = useState(() => readLesson(localStorage, new Date()))
   const [deviations] = useState(() => localStorage.getItem('linija:deviations'))
   const openingsBySide = sides.flatMap(({ side }) => openingLines(repertoires[side].variations).map((group) => {
@@ -79,7 +78,7 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
 
   const [last] = useState(() => lastLesson(readStats(localStorage), readMe(localStorage), loadPuzzles(), localStorage.getItem(lastKey)))
   const [again] = useState(() => last && repeated(readStats(localStorage), readMe(localStorage), last.game))
-  const result = last && (last.game.score === null ? '' : last.game.score === 1 ? ', pobjeda' : last.game.score ? ', remi' : ', poraz')
+  const result = last && (last.game.score === null ? '' : last.game.score === 1 ? ', won' : last.game.score ? ', drawn' : ', lost')
   const row = (key: string, title: string, small: string, value: ReactNode, onClick: () => void, before?: ReactNode) => (
     <button type="button" className="row" key={key} onClick={onClick}>{before}<span className="san"><b>{title}</b><small>{small}</small></span><span>{value}</span></button>
   )
@@ -87,46 +86,47 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
   return (
     <div className="home">
       <header>
-        <h2>{!sum('total') ? 'Napravi svoj repertoar' : today ? waiting(today) : 'Za danas si gotov'}</h2>
-        <p>{sum('total') ? `Dana zaredom: ${streak.days}. Odvježbanih linija: ${streak.lines}.` : 'Kreni s gotovim linijama ili ih složi sam, potez po potez.'}</p>
+        <h2>{!sum('total') ? 'Build your repertoire' : today ? waiting(today) : 'Done for today'}</h2>
+        <p>{sum('total') ? `Day streak: ${streak.days}. Lines trained: ${streak.lines}.` : 'Start with ready-made lines, or build your own move by move.'}</p>
       </header>
       {last && (
         <section className="last">
-          <h3>Lekcija iz zadnje partije</h3>
-          <p><b>{last.game.title?.replace(/ (1-0|0-1|1\/2-1\/2|\*)$/, '') || croatian(last.game.opening) || 'Tvoja partija'}{result}.</b> {last.puzzle
-            ? `Najskuplji je bio potez ${last.puzzle.played} u ${Math.floor((last.puzzle.ply ?? 0) / 2) + 1}. potezu: oko ${((last.puzzle.loss ?? 0) / 100).toFixed(1).replace('.', ',')} pješaka.` : 'Bez veće pogreške. Bravo!'}</p>
-          <button type="button" onClick={() => { if (last.puzzle) onFix({ ...last.puzzle, why: 'Najskuplja pogreška iz tvoje zadnje partije.' }); else { localStorage.setItem(lastKey, last.game.id); onGames() } }}>{last.puzzle ? 'Ispravi' : 'Pogledaj partije'}</button>
-          {again && <p>Ponavlja se: {kindNames[again.kind][0].toLowerCase()}, u {again.n} od zadnjih {again.of} partija. <button type="button" className="quiet" onClick={() => onPractice(kindNames[again.kind][1])}>Vježbaj to</button></p>}
+          <h3>Lesson from your last game</h3>
+          <p><b>{last.game.title?.replace(/ (1-0|0-1|1\/2-1\/2|\*)$/, '') || last.game.opening || 'Your game'}{result}.</b> {last.puzzle
+            ? `Your costliest move was ${last.puzzle.played} on move ${Math.floor((last.puzzle.ply ?? 0) / 2) + 1}: about ${((last.puzzle.loss ?? 0) / 100).toFixed(1)} pawns.` : 'No big mistakes. Well played!'}</p>
+          <button type="button" onClick={() => { if (last.puzzle) onFix({ ...last.puzzle, why: 'The costliest mistake from your last game.' }); else { localStorage.setItem(lastKey, last.game.id); onGames() } }}>{last.puzzle ? 'Fix it' : 'See games'}</button>
+          {again && <p>It keeps happening: {kindNames[again.kind][0].toLowerCase()}, in {again.n} of your last {again.of} games. <button type="button" className="quiet" onClick={() => onPractice(kindNames[again.kind][1])}>Practise it</button></p>}
         </section>
       )}
       <section>
-        <h3>Repertoari</h3>
-        {(['w', 'b'] as const).flatMap((side) => books[side].map((book, i) => {
+        <h3>Repertoires</h3>
+        {(['w', 'b'] as const).flatMap((side) => books[side].flatMap((book, i) => {
+          if (!i && !countMoves(book.repertoire.variations) && book.name === 'Main repertoire') return []
           const p = progress(book.repertoire.variations, [], side, cards, now)
           // Postotak vrijedi tek kad postoji statistika za sve pozicije.
           const known = coverage.find((c) => c.side === side && c.book === i && !c.unknown)
-          const learned = p.total ? `naučeno ${Math.round((100 * p.learned) / p.total)}%` : 'prazan'
-          return row(side + i, book.name, `${side === 'w' ? 'Bijeli' : 'Crni'}, ${plural(countMoves(book.repertoire.variations), 'potez', 'poteza', 'poteza')}${known ? `, ${learned}` : ''}`,
-            known ? `pokriveno ${Math.floor(known.done * 100)}%` : learned, () => onSelect(side, i), <Ring part={known ? known.done : p.learned / (p.total || 1)} />)
+          const learned = p.total ? `${Math.round((100 * p.learned) / p.total)}% learned` : 'empty'
+          return row(side + i, book.name, `${side === 'w' ? 'White' : 'Black'}, ${plural(countMoves(book.repertoire.variations), 'move', 'moves')}${known ? `, ${learned}` : ''}`,
+            known ? `${Math.floor(known.done * 100)}% covered` : learned, () => onSelect(side, i), <Ring part={known ? known.done : p.learned / (p.total || 1)} />)
         }))}
+        {row('new', 'Create repertoire', 'For White or Black', '', onCreate)}
       </section>
       <section>
-        <h3>Danas</h3>
-        {sum('total') > 0 && row('due', 'Ponovi poteze', `Naučeno ${sum('learned')} od ${sum('total')}${sum('due') > today ? `, ukupno čeka ${sum('due')}` : ''}`, daily.skipped ? 'preskočeno' : today, () => onTrain(next.side, []))}
-        {row('games', 'Skretanja iz partija', deviations === null ? 'Učitaj partije i vidi gdje skrećeš' : 'Mjesta na kojima si odstupio od repertoara', deviations ?? 'Učitaj', onGames)}
-{row('lesson', 'Dnevna lekcija', 'Tvoje pogreške i zadaci iz tvojih otvaranja', `${lesson?.done ?? 0} od ${lesson?.puzzles.length ?? lessonSize}`, onLesson)}
-        {backupDue(Object.keys(cards).length, savedAt, now) && row('backup', 'Spremi sigurnosnu kopiju', savedAt ? `Zadnja je od ${new Date(savedAt).toLocaleDateString('hr')}` : 'Podaci su samo u ovom pregledniku', 'Izvezi', onBackup)}
-        {worst && row('gap', 'Najveća rupa', `${worst.side === 'w' ? 'Bijeli' : 'Crni'}, ${worst.gap.path.length ? `nakon ${moveText(worst.gap.path)}` : 'na prvom potezu'}, otprilike svaka ${Math.round(1 / worst.gap.reach)}. partija`, <mark>{worst.gap.reply}</mark>, () => onSelect(worst.side, worst.book, worst.gap.path))}
+        <h3>Today</h3>
+        {sum('total') > 0 && row('due', 'Review moves', `Learned ${sum('learned')} of ${sum('total')}${sum('due') > today ? `, ${sum('due')} waiting in total` : ''}`, daily.skipped ? 'skipped' : today, () => onTrain(next.side, []))}
+        {row('games', 'Where you leave your repertoire', deviations === null ? 'Load your games to find out' : 'Places in your games where you played something else', deviations ?? 'Load', onGames)}
+        {row('lesson', 'Daily lesson', 'Your mistakes and puzzles from your openings', `${lesson?.done ?? 0} of ${lesson?.puzzles.length ?? lessonSize}`, onLesson)}
+        {backupDue(Object.keys(cards).length, savedAt, now) && row('backup', 'Save a backup', savedAt ? `Last one: ${new Date(savedAt).toLocaleDateString('en-GB')}` : 'Your data is only in this browser', 'Export', onBackup)}
       </section>
       {openingsBySide.length > 0 && (
         <section>
-          <h3>Otvaranja</h3>
-          {openingsBySide.map((o) => row(o.side + o.name, croatian(o.name), `${o.side === 'w' ? 'Bijeli' : 'Crni'}, naučeno ${o.learned} od ${o.total}`, o.due ? `Vježbaj ${o.due}` : 'Ponovi', () => onTrain(o.side, o.prefix)))}
+          <h3>Openings</h3>
+          {openingsBySide.map((o) => row(o.side + o.name, o.name, `${o.side === 'w' ? 'White' : 'Black'}, learned ${o.learned} of ${o.total}`, o.due ? `${o.due} due` : 'Repeat', () => onTrain(o.side, o.prefix)))}
         </section>
       )}
       <div className="dock">{sum('total')
-        ? <button type="button" className="primary" onClick={() => onTrain(next.side, [])}>Vježbaj sada</button>
-        : <button type="button" className="primary" onClick={onStart}>Dodaj početne linije</button>}</div>
+        ? <button type="button" className="primary" onClick={() => onTrain(next.side, [])}>Train now</button>
+        : <button type="button" className="primary" onClick={onStart}>Add starter lines</button>}</div>
     </div>
   )
 }

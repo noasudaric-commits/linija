@@ -32,7 +32,7 @@ test('cost is measured on your move', () => {
 test('suggestion is popular but sound, and filters read naturally', () => {
   assert.equal(suggest([{ san: 'a', cp: 40, share: 0.1 }, { san: 'b', cp: 20, share: 0.5 }, { san: 'c', cp: -60, share: 0.9 }]).san, 'b')
   assert.equal(suggest([]), undefined)
-  assert.equal(filterText({ ratings: ['1600', '1800'], speeds: ['blitz', 'rapid'] }), 'Rejting 1600 do 1999, blitz i rapid')
-  assert.equal(filterText({ ratings: ['2500'], speeds: ['rapid'] }), 'Rejting 2500 i više, rapid')
+  assert.equal(filterText({ ratings: ['1600', '1800'], speeds: ['blitz', 'rapid'] }), 'Rating 1600–1999, blitz and rapid')
+  assert.equal(filterText({ ratings: ['2500'], speeds: ['rapid'] }), 'Rating 2500+, rapid')
   assert.deepEqual(readFilter('{"ratings":[]}'), defaultFilter)
 })

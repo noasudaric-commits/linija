@@ -37,14 +37,14 @@ export default function GameReview({ report, ply, onPly, onReady, onRetry, onClo
   useEffect(() => {
     if (ready.has(report.id)) return
     stop.current = false
-    build(report, (done, total) => { if (!stop.current) setStatus(`Stockfish pregledava partiju: ${Math.round((100 * done) / total)}%`) }, () => stop.current)
-      .then((found) => { if (found && !stop.current) { setData(found); setStatus(''); onReady() } }, () => setStatus('Stockfish se nije pokrenuo.'))
+    build(report, (done, total) => { if (!stop.current) setStatus(`Stockfish is reviewing the game: ${Math.round((100 * done) / total)}%`) }, () => stop.current)
+      .then((found) => { if (found && !stop.current) { setData(found); setStatus(''); onReady() } }, () => setStatus('Stockfish did not start.'))
     return () => { stop.current = true }
   }, [report]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [ply])
 
   const [white, black] = report.title.replace(/ (1-0|0-1|1\/2-1\/2|\*)?$/, '').split(' – ')
-  if (!data) return <section className="variation-panel" aria-label="Pregled partije"><p>{report.title}</p><p role="status">{status || 'Pripremam pregled…'}</p><button type="button" onClick={onClose}>Natrag na partije</button></section>
+  if (!data) return <section className="variation-panel" aria-label="Game review"><p>{report.title}</p><p role="status">{status || 'Preparing the review…'}</p><button type="button" onClick={onClose}>Back to games</button></section>
 
   const { rows, fens, looks } = data
   const row = rows[ply - 1]
@@ -53,35 +53,33 @@ export default function GameReview({ report, ply, onPly, onReady, onRetry, onClo
   const weak = row && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(row.label)
   const kind = weak && row.label !== 'inaccuracy' ? classify(fens[ply - 1], fens[ply], looks[ply - 1], looks[ply]) : 'other'
   const percent = (n: number) => `${Math.round(n * 100)}%`
-  const why = !row ? '' : row.label === 'book' ? 'Potez iz poznatog otvaranja.'
-    : weak ? `Bolje je ${bestSan}${idea(fens[ply - 1], bestSan) && ` (${idea(fens[ply - 1], bestSan)})`}. Očekivani bodovi pali su s ${percent(row.before)} na ${percent(row.after)}.${kind !== 'other' ? ` ${kindNames[kind][0]}.` : ''}`
-    : [idea(fens[ply - 1], row.san) && `Potez ${idea(fens[ply - 1], row.san)}.`, bestSan && bestSan !== row.san && `Stockfishov prvi izbor je ${bestSan}.`, row.label === 'great' && 'Druge mogućnosti bile su osjetno slabije.', row.label === 'brilliant' && 'Daje materijal, a pozicija ostaje dobra.'].filter(Boolean).join(' ')
+  const why = !row ? '' : row.label === 'book' ? 'A move from a known opening.'
+    : weak ? `${bestSan} is better${idea(fens[ply - 1], bestSan) && ` (${idea(fens[ply - 1], bestSan)})`}. Your expected score fell from ${percent(row.before)} to ${percent(row.after)}.${kind !== 'other' ? ` ${kindNames[kind][0]}.` : ''}`
+    : [idea(fens[ply - 1], row.san) && `It ${idea(fens[ply - 1], row.san)}.`, bestSan && bestSan !== row.san && `Stockfish’s first choice is ${bestSan}.`, row.label === 'great' && 'The alternatives were clearly weaker.', row.label === 'brilliant' && 'It gives up material and the position stays good.'].filter(Boolean).join(' ')
   const sides = [summary(rows, 'w'), summary(rows, 'b')]
   const points = [0.5, ...rows.map((r) => r.white)]
   const x = (i: number) => (100 * i) / (points.length - 1 || 1)
 
   return (
-    <section className="variation-panel" aria-label="Pregled partije">
-      <svg className="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Graf procjene, bijeli dolje" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onPly(Math.round(((e.clientX - b.left) / b.width) * rows.length)) }}>
+    <section className="variation-panel" aria-label="Game review">
+      <svg className="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Evaluation graph, White at the bottom" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onPly(Math.round(((e.clientX - b.left) / b.width) * rows.length)) }}>
         <path d={`M0 40${points.map((p, i) => `L${x(i)} ${40 - 40 * p}`).join('')}L100 40Z`} />
         <line x1="0" x2="100" y1="20" y2="20" /><line className="now" x1={x(ply)} x2={x(ply)} y1="0" y2="40" />
       </svg>
-      {row ? <p className="verdict"><i style={{ background: labels[row.label][2] }}>{labels[row.label][0]}</i><span><b>{row.san}: {labels[row.label][1].toLowerCase()}.</b> {why}</span></p> : <p>Listaj poteze strelicama ili klikni na graf.</p>}
+      {row ? <p className="verdict"><i style={{ background: labels[row.label][2] }}>{labels[row.label][0]}</i><span><b>{row.san}: {labels[row.label][1].toLowerCase()}.</b> {why}</span></p> : <p>Step through the moves with the arrows, or click the graph.</p>}
       <div className="move-toolbar">
-        <button type="button" disabled={!ply} onClick={() => onPly(ply - 1)}>Natrag</button>
-        <button type="button" className="primary" disabled={ply >= rows.length} onClick={() => onPly(ply + 1)}>Naprijed</button>
-        {mine && weak && row.best && <button type="button" onClick={() => onRetry({ fen: fens[ply - 1], best: row.best, played: row.san, game: report.id, why: `Iz partije ${report.title}: pokušaj naći bolji potez.` })}>Pokušaj ponovno</button>}
+        {mine && weak && row.best && <button type="button" onClick={() => onRetry({ fen: fens[ply - 1], best: row.best, played: row.san, game: report.id, why: `From ${report.title}: find a better move.` })}>Try again</button>}
       </div>
       <div className="moves" ref={list}>{rows.map((r, i) => <button type="button" key={i} aria-current={ply === i + 1 ? 'step' : undefined} onClick={() => onPly(i + 1)}><small>{i % 2 ? '' : `${i / 2 + 1}.`}</small>{r.san}<i style={{ color: labels[r.label][2] }} title={labels[r.label][1]}>{labels[r.label][0]}</i></button>)}</div>
       <table className="score">
-        <thead><tr><th>Oznaka</th><th>{white}</th><th>{black}</th></tr></thead>
+        <thead><tr><th>Label</th><th>{white}</th><th>{black}</th></tr></thead>
         <tbody>
-          <tr><td><b>Točnost</b></td>{sides.map((s, i) => <td key={i}><b>{s.accuracy.toFixed(1).replace('.', ',')}%</b></td>)}</tr>
+          <tr><td><b>Accuracy</b></td>{sides.map((s, i) => <td key={i}><b>{s.accuracy.toFixed(1)}%</b></td>)}</tr>
           {(Object.keys(labels) as Label[]).filter((l) => sides.some((s) => s.counts[l])).map((l) => <tr key={l}><td><i style={{ color: labels[l][2] }}>{labels[l][0]}</i> {labels[l][1]}</td>{sides.map((s, i) => <td key={i}>{s.counts[l] ?? 0}</td>)}</tr>)}
         </tbody>
       </table>
-      <p className="saved">Oznake i točnost su Linijina procjena uz Stockfish i mogu se razlikovati od Chess.coma i Lichessa.</p>
-      <button type="button" className="quiet" onClick={onClose}>Natrag na partije</button>
+      <p className="saved">Labels and accuracy are Linija’s own estimate with Stockfish and can differ from Chess.com and Lichess.</p>
+      <button type="button" className="quiet" onClick={onClose}>Back to games</button>
     </section>
   )
 }

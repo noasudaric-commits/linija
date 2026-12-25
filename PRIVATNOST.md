@@ -1,17 +1,17 @@
-# Politika privatnosti
+# Privacy policy
 
-Vrijedi od 24. prosinca 2026.
+In effect since 24 December 2026.
 
-**Što Linija sprema.** Repertoar, napredak, zadaci i postavke spremaju se samo u tvojem pregledniku. Linija nema vlastiti poslužitelj, korisničke račune, oglase, kolačiće ni praćenje.
+**What Linija stores.** Your repertoires, progress, puzzles and settings are stored only in your browser. Linija has no server of its own, no user accounts, ads, cookies or tracking.
 
-**Kad se preglednik javlja drugima.**
+**When your browser contacts others.**
 
-- Lichess: kad se prijaviš, dohvaćaš partije, statistiku ili zadatke. Lichess tada vidi tvoju IP adresu i ono što tražiš, primjerice korisničko ime ili poziciju. Vrijedi [njihova politika](https://lichess.org/privacy).
-- Chess.com: kad dohvaćaš partije po korisničkom imenu. Vrijedi [njihova politika](https://www.chess.com/legal/privacy).
-- GitHub Pages: poslužuje stranicu i može bilježiti IP adrese posjetitelja radi sigurnosti. Vrijedi [njihova politika](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- Lichess: when you sign in or load games, statistics or puzzles. Lichess then sees your IP address and what you ask for, such as a username or a position. [Their policy](https://lichess.org/privacy) applies.
+- Chess.com: when you load games by username. [Their policy](https://www.chess.com/legal/privacy) applies.
+- GitHub Pages: hosts this page and may log visitors’ IP addresses for security. [Their policy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies.
 
-**Prijava preko Lichessa.** Lozinku upisuješ samo na Lichessu. Linija dobiva pristupni token bez posebnih ovlasti i čuva ga u tvojem pregledniku. „Odspoji Lichess” briše ga ovdje i na Lichessu.
+**Lichess sign-in.** You type your password only on Lichess. Linija receives an access token without special permissions and keeps it in your browser. “Disconnect” deletes it here and on Lichess.
 
-**Brisanje i prijenos.** Sve brišeš tako da u pregledniku obrišeš podatke ove stranice. Sigurnosna kopija je datoteka koju spremaš sam i ne sadrži token.
+**Deleting and moving data.** Clear this site’s data in your browser to delete everything. A backup is a file you save yourself, and it does not contain the token.
 
-**Pitanja.** Otvori prijavu na [stranici projekta](https://github.com/noasudaric-commits/linija/issues). Prijave su javne, pa u njih ne upisuj osobne podatke.
+**Questions.** Open an issue on the [project page](https://github.com/noasudaric-commits/linija/issues). Issues are public, so do not include personal data.

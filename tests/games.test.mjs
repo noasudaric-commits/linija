@@ -20,8 +20,8 @@ test('downloads the last two Chess.com months and explains failures', async () =
   }
   const load = async (url) => new Response(pages[url] ?? '', { status: url in pages ? 200 : 404 })
   assert.deepEqual(reviewGames(await downloadGames('Chess.com', ' Ja ', load), 'ja', rep).map((r) => r.color), ['b', 'w'])
-  await assert.rejects(downloadGames('Lichess', 'nitko', load), /nema korisnika/)
-  await assert.rejects(downloadGames('Lichess', 'ja', async () => { throw new TypeError('x') }), /nije dostupan/)
+  await assert.rejects(downloadGames('Lichess', 'nitko', load), /no user with that name/)
+  await assert.rejects(downloadGames('Lichess', 'ja', async () => { throw new TypeError('x') }), /is not reachable/)
 })
 
 test('picks the repertoire that follows the game longest and counts repeated deviations', () => {

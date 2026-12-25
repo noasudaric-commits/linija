@@ -25,6 +25,6 @@ export async function buildLesson(own: Puzzle[], angles: string[], load: (angle:
       puzzles.push(...found.slice(0, angle === 'mix' ? missing : Math.ceil(missing / 2)))
     } catch (error) { problem = error }
   }
-  if (!puzzles.length) throw problem ?? new Error('Nema zadataka za lekciju.')
+  if (!puzzles.length) throw problem ?? new Error('There are no puzzles for the lesson.')
   return { day: today.toDateString(), puzzles, done: 0 }
 }

@@ -20,7 +20,7 @@ export default function Gaps({ variations, side, onOpen }: Props) {
     setBusy(true)
     try {
       for (const [i, { path, covered }] of checks.entries()) {
-        setStatus(`Provjeravam ${i + 1}/${checks.length}…`)
+        setStatus(`Checking ${i + 1}/${checks.length}…`)
         const game = new Chess()
         for (const san of path) game.move(san)
         const { best } = await analyse(game.fen(), 10)
@@ -28,9 +28,9 @@ export default function Gaps({ variations, side, onOpen }: Props) {
         if (!covered.includes(san)) found.push({ path, move: san })
       }
       setGaps(found)
-      setStatus(all.length ? `Pronađenih rupa: ${found.length}` : 'Repertoar je prazan.')
+      setStatus(all.length ? `Found: ${found.length}` : 'This repertoire is empty.')
     } catch {
-      setStatus('Stockfish se nije pokrenuo.')
+      setStatus('Stockfish did not start.')
     }
     setBusy(false)
   }
@@ -41,11 +41,11 @@ export default function Gaps({ variations, side, onOpen }: Props) {
 
   return (
     <>
-      <button type="button" disabled={busy} onClick={scan}>Pronađi rupe</button>
+      <button type="button" disabled={busy} onClick={scan}>Check now</button>
       <p role="status">{status}</p>
       {open.map(({ path, move }) => (
         <button type="button" className="suggestion" key={[...path, move].join(' ')} onClick={() => onOpen(path)}>
-          {moveText(path) || 'Početak'}: {move ? `nemaš odgovor na ${move}` : 'nema tvog poteza'}
+          {moveText(path) || 'Start'}: {move ? `no answer to ${move}` : 'your move is missing'}
         </button>
       ))}
     </>

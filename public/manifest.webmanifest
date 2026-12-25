@@ -1,8 +1,8 @@
 {
   "name": "Linija",
   "short_name": "Linija",
-  "description": "Šahovski repertoar, trening i analiza partija na hrvatskom.",
-  "lang": "hr",
+  "description": "Build your chess repertoire, train it and review your games.",
+  "lang": "en",
   "id": "./",
   "start_url": "./",
   "scope": "./",
