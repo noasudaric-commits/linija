@@ -84,8 +84,9 @@ summary::-webkit-details-marker { display: none; }
 .board .square { position: relative; display: grid; place-items: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; color: #15191b; }
 .board .light, .board .light:hover:enabled { background-color: var(--l); }
 .board .dark, .board .dark:hover:enabled { background-color: var(--d); }
-.board .light.last, .board .light.last:hover:enabled { background-color: #a9c6f5; }
-.board .dark.last, .board .dark.last:hover:enabled { background-color: #5f8ac9; }
+/* Potez je proziran sloj preko boje polja. Bez oznake iz pregleda partije vrijedi svijetloplava. */
+.board .light.last, .board .light.last:hover:enabled { background-color: color-mix(in srgb, var(--mark, #6cb0ff) 50%, var(--l)); }
+.board .dark.last, .board .dark.last:hover:enabled { background-color: color-mix(in srgb, var(--mark, #6cb0ff) 58%, var(--d)); }
 .board .light[aria-pressed='true'], .board .light[aria-pressed='true']:hover:enabled { background-color: #8fb6f2; }
 .board .dark[aria-pressed='true'], .board .dark[aria-pressed='true']:hover:enabled { background-color: #4b7cc4; }
 .board .square { transition: none; }
@@ -281,8 +282,6 @@ summary::-webkit-details-marker { display: none; }
 .board .mark.top-row { top: 0; }
 [data-motion='full'] .board .mark { animation: pop .26s var(--ease) .12s backwards; }
 @keyframes pop { from { opacity: 0; scale: .4; } 70% { scale: 1.1; } }
-.board .light.last[style], .board .light.last[style]:hover:enabled { background-color: color-mix(in srgb, var(--mark) 52%, var(--l)); }
-.board .dark.last[style], .board .dark.last[style]:hover:enabled { background-color: color-mix(in srgb, var(--mark) 62%, var(--d)); }
 .graph { width: 100%; height: 96px; border-radius: 10px; background: #0b0e11; cursor: pointer; }
 .graph path { fill: #dfe5ea; }
 .graph line { stroke: #66727a; stroke-width: 1; vector-effect: non-scaling-stroke; }
