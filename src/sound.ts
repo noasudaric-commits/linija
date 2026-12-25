@@ -1,4 +1,5 @@
-// Svi zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod. Nema tuđih snimki.
+// Zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod.
+// Ako na ovom računalu postoji src/private-sounds (nije u javnom kodu), potezi zvuče tim snimkama.
 let audio: AudioContext | undefined
 let noise: AudioBuffer | undefined
 let muted = localStorage.getItem('linija:muted') === '1'
@@ -8,6 +9,29 @@ export function toggleMuted() {
   muted = !muted
   try { localStorage.setItem('linija:muted', muted ? '1' : '0') } catch { /* vrijedi do osvježavanja */ }
   return muted
+}
+
+type Clip = 'move' | 'capture' | 'castle' | 'check'
+const files = import.meta.glob<string>('./private-sounds/*.wav', { eager: true, query: '?url', import: 'default' })
+const clips: Partial<Record<Clip, AudioBuffer>> = {}
+// Dekodira se unaprijed, da prvi potez ne kasni; dok snimka nije spremna, čuje se ugrađeni zvuk.
+for (const [path, url] of Object.entries(files)) {
+  const name = path.split('/').at(-1)!.replace('.wav', '') as Clip
+  void fetch(url).then((r) => r.arrayBuffer()).then((data) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)).then((clip) => { clips[name] = clip }, () => { /* ostaje ugrađeni zvuk */ })
+}
+
+function play(name: Clip): boolean {
+  const clip = clips[name]
+  if (!clip) return false
+  const ctx = context()
+  if (!ctx) return true
+  const source = ctx.createBufferSource()
+  const gain = ctx.createGain()
+  source.buffer = clip
+  gain.gain.value = 0.9
+  source.connect(gain).connect(ctx.destination)
+  source.start()
+  return true
 }
 
 function context() {
@@ -77,8 +101,11 @@ export const notify = () => tones([659], 0, 0.1)
 export const gameOver = (result: 'win' | 'loss' | 'draw') => tones(result === 'win' ? [523, 659, 784, 1047] : result === 'loss' ? [392, 330, 262] : [523, 523], 0.12, 0.12, 0.15)
 
 export function playMove(san: string) {
+  if (san.includes('=')) tones([784], 0, 0.08, 0.06)
+  // Kao na šahovskim stranicama, šah ima prednost pred uzimanjem i rokadom.
+  const kind: Clip = /[+#]/.test(san) ? 'check' : san.startsWith('O-O') ? 'castle' : san.includes('x') ? 'capture' : 'move'
+  if (play(kind)) return
   if (san.includes('x')) { knock(330, 0.5); knock(210, 0.45, 0.05) } else knock(230, 0.5)
   if (san.startsWith('O-O')) knock(260, 0.4, 0.11) // rokada: kralj pa top
-  if (san.includes('=')) tones([784], 0, 0.08, 0.06)
-  if (san.includes('+') || san.includes('#')) tones([988], 0, 0.09, 0.05)
+  if (kind === 'check') tones([988], 0, 0.09, 0.05)
 }

@@ -33,3 +33,5 @@ AGENTS.md
 .env*
 linija-*.json
 *.pgn
+# Zvukovi iz ElevenLabsa ne smiju se dijeliti kao zasebne datoteke
+src/private-sounds/
