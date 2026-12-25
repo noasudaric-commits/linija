@@ -24,7 +24,7 @@ type Side = 'w' | 'b'
 type Props = {
   repertoires: Record<Side, Repertoire>; cards: Cards; now: number; daily: Daily; limit: number; savedAt: number; onBackup: () => void; onFix: (puzzle: Puzzle) => void; onPractice: (source: string) => void
   onTrain: (side: Side, path: string[]) => void
-  onStart: () => void; onCreate: () => void; onBoard: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
+  guide: ReactNode; onCreate: () => void; onBoard: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
   books: Record<Side, Parked[]>
 }
 
@@ -55,7 +55,7 @@ function Ring({ part }: { part: number }) {
   )
 }
 
-export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onCreate, onBoard, onGames, onLesson, onSelect }: Props) {
+export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, guide, onCreate, onBoard, onGames, onLesson, onSelect }: Props) {
   const sides = (['w', 'b'] as const).map((side) => ({ side, ...progress(repertoires[side].variations, [], side, cards, now) }))
   const sum = (key: 'total' | 'learned' | 'due') => sides[0][key] + sides[1][key]
   const today = quota(sum('due'), daily, limit)
@@ -79,6 +79,7 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
   const [last] = useState(() => lastLesson(readStats(localStorage), readMe(localStorage), loadPuzzles(), localStorage.getItem(lastKey)))
   const [again] = useState(() => last && repeated(readStats(localStorage), readMe(localStorage), last.game))
   const result = last && (last.game.score === null ? '' : last.game.score === 1 ? ', won' : last.game.score ? ', drawn' : ', lost')
+  const empty = [...books.w, ...books.b].every((b) => !countMoves(b.repertoire.variations))
   const row = (key: string, title: string, small: string, value: ReactNode, onClick: () => void, before?: ReactNode) => (
     <button type="button" className="row" key={key} onClick={onClick}>{before}<span className="san"><b>{title}</b><small>{small}</small></span><span>{value}</span></button>
   )
@@ -86,9 +87,10 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
   return (
     <div className="home">
       <header>
-        <h2>{!sum('total') ? 'Build your repertoire' : today ? waiting(today) : 'Done for today'}</h2>
-        <p>{sum('total') ? `Day streak: ${streak.days}. Lines trained: ${streak.lines}.` : 'Start with ready-made lines, or build your own move by move.'}</p>
+        <h2>{empty ? 'Learn your first opening' : !sum('total') ? 'Build your repertoire' : today ? waiting(today) : 'Done for today'}</h2>
+        <p>{sum('total') ? `Day streak: ${streak.days}. Lines trained: ${streak.lines}.` : empty ? 'Answer three questions and start with a short lesson.' : 'Open a repertoire to train it, or create a new one.'}</p>
       </header>
+      {empty && guide}
       {last && (
         <section className="last">
           <h3>Lesson from your last game</h3>
@@ -98,7 +100,7 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
           {again && <p>It keeps happening: {kindNames[again.kind][0].toLowerCase()}, in {again.n} of your last {again.of} games. <button type="button" className="quiet" onClick={() => onPractice(kindNames[again.kind][1])}>Practise it</button></p>}
         </section>
       )}
-      <section>
+      {!empty && <section>
         <h3>Repertoires</h3>
         {(['w', 'b'] as const).flatMap((side) => books[side].flatMap((book, i) => {
           if (!i && !countMoves(book.repertoire.variations) && book.name === 'Main repertoire') return []
@@ -110,7 +112,7 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
             known ? `${Math.floor(known.done * 100)}% covered` : learned, () => onSelect(side, i), <Ring part={known ? known.done : p.learned / (p.total || 1)} />)
         }))}
         {row('new', 'Create repertoire', 'For White or Black', '', onCreate)}
-      </section>
+      </section>}
       <section>
         <h3>Today</h3>
         {sum('total') > 0 && row('due', 'Review moves', `Learned ${sum('learned')} of ${sum('total')}${sum('due') > today ? `, ${sum('due')} waiting in total` : ''}`, daily.skipped ? 'skipped' : today, () => onTrain(next.side, []))}
@@ -128,9 +130,7 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
           {openingsBySide.map((o) => row(o.side + o.name, o.name, `${o.side === 'w' ? 'White' : 'Black'}, learned ${o.learned} of ${o.total}`, o.due ? `${o.due} due` : 'Repeat', () => onTrain(o.side, o.prefix)))}
         </section>
       )}
-      <div className="dock">{sum('total')
-        ? <button type="button" className="primary" onClick={() => onTrain(next.side, [])}>Train now</button>
-        : <button type="button" className="primary" onClick={onStart}>Add starter lines</button>}</div>
+      {sum('total') > 0 && <div className="dock"><button type="button" className="primary" onClick={() => onTrain(next.side, [])}>Train now</button></div>}
     </div>
   )
 }

@@ -5,7 +5,10 @@ export default function MoveText({ path, at, black = 0, onOpen }: { path: string
   const box = useRef<HTMLOListElement>(null)
   useEffect(() => {
     const current = box.current?.querySelector<HTMLElement>('[aria-current]')
-    if (box.current) box.current.scrollTop = current ? current.offsetTop - box.current.clientHeight / 2 : 0
+    if (!box.current) return
+    // Bez označenog poteza prikazuje se kraj linije.
+    box.current.scrollTop = current ? current.offsetTop - box.current.clientHeight / 2 : at ? box.current.scrollHeight : 0
+    box.current.scrollLeft = current ? current.offsetLeft - box.current.clientWidth / 2 : at ? box.current.scrollWidth : 0
   }, [at, path.length])
   if (!path.length) return null
   return (

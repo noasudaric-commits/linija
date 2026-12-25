@@ -156,6 +156,14 @@ summary::-webkit-details-marker { display: none; }
 .speeds [aria-pressed='true'], .speeds [aria-pressed='true']:hover:enabled { background: var(--chosen); color: var(--ink); }
 .bots { margin: 0; }
 .bots button { min-height: 44px; font-size: 15px; }
+.guide { display: grid; gap: 8px; margin-top: 18px; }
+.panel .guide .row { width: calc(100% + 2 * var(--pad)); }
+.guide .colors { margin-bottom: 4px; }
+.guide > .quiet { justify-self: start; padding-left: 0; }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-top: 1px solid var(--line); }
+.pick .san { flex: 1; }
+.pick .san small { white-space: normal; }
+.pick .bad { color: var(--bad); }
 .brushes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
 .brushes button { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: 0; background: #7f8f9b; color: #15191b; }
 .brushes button:hover:enabled { background: #93a2ad; }
@@ -324,6 +332,31 @@ dialog button { margin: 14px 6px 0 0; }
   .panel { --pad: 14px; }
   .chess-page[data-bare] .stage { display: none; }
   .panel .movetext button { min-height: 36px; }
+  /* Repertoar i trening: ploča stoji, gumbi su uz nju, a potezi se listaju ispod. */
+  .chess-page[data-compact] { display: flex; flex-direction: column; height: calc(100dvh - 57px - env(safe-area-inset-bottom, 0px)); min-height: 0; overflow: hidden; }
+  [data-compact] .top { min-height: 0; padding-bottom: 0; }
+  [data-compact] .top > :not(.tabs) { display: none; }
+  [data-compact] .stage { flex: none; }
+  [data-compact] .board-card { display: flex; }
+  [data-compact] .board { flex: none; width: min(100vw - 50px, 46dvh); align-self: flex-start; }
+  [data-compact] .board-bar { flex: 1; flex-direction: column; justify-content: space-between; gap: 2px; padding: 0 2px; border: 0; }
+  [data-compact] .board-bar > * { flex: 1 1 30px; max-height: 48px; width: 100%; max-width: 64px; height: auto; min-height: 0; }
+  [data-compact] .gap { display: none; }
+  [data-compact] .step { order: 1; min-width: 0; padding: 0; font-size: 0; }
+  [data-compact] .eval { margin-bottom: 0; border-radius: 0; }
+  [data-compact] .panel { flex: 1; min-height: 0; overflow: auto; }
+  [data-compact] .open-bar { min-height: 46px; padding-block: 1px; }
+  [data-compact] .panel-head { gap: 0; padding: 4px var(--pad) 2px; }
+  [data-compact] .panel-head h2 { overflow: hidden; font-size: 14px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+  [data-compact] .turn-line { display: none; }
+  [data-compact] .movetext { flex-wrap: nowrap; max-height: none; padding-bottom: 4px; overflow: auto hidden; scrollbar-width: none; }
+  [data-compact] .panel .movetext button { min-height: 26px; }
+  [data-compact] .subtabs button { min-height: 38px; }
+  .variation-panel[data-sub='moves'] .explore { display: flex; flex-direction: column; gap: 8px; }
+  .variation-panel[data-sub='moves'] .builder { order: -1; margin-top: -14px; }
+  [data-compact] .panel .row-head, [data-compact] .panel .row-head button { min-height: 28px; }
+  [data-compact] .panel .candidate { min-height: 44px; }
+  [data-compact] .builder .dock { display: none; }
   .home { min-height: calc(100dvh - 105px); }
   .dock { bottom: calc(57px + env(safe-area-inset-bottom, 0px)); padding-block: 8px; }
   [data-peers] .masters, [data-peers] .row-head > :nth-child(2) { display: none; }

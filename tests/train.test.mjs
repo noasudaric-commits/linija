@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Chess } from 'chess.js'
 import { starters } from '../src/starters.ts'
-import { addLines, pickReply, starterLines } from '../src/train.ts'
+import { addLines, pickReply } from '../src/train.ts'
 
 test('every starter line is legal', () => {
-  for (const line of [...starterLines.w, ...starterLines.b, ...starters.flatMap((s) => s.lines)]) {
+  for (const line of starters.flatMap((s) => s.lines)) {
     const game = new Chess()
     for (const san of line.split(' ')) assert.equal(game.move(san).san, san, line)
   }

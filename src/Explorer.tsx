@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { login, loginProblem, readToken } from './account'
 import Builder from './Builder'
-import { allRatings, allSpeeds, fetchStats, filterText, games, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
+import { allRatings, allSpeeds, fetchStats, filterText, games, needsSignIn, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
 import Autofill from './Autofill.tsx'
 import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
@@ -116,7 +116,7 @@ export default function Explorer({ active, history, variations, side, covered, n
 
   return (
     <>
-    <div data-pane="moves">
+    <div data-pane="moves" className="explore">
       <div className="ratings" role="group" aria-label="Show what players of this rating play">
         {allRatings.map((x) => <button type="button" key={x} aria-pressed={Boolean(token) && filter.ratings.includes(x)} onClick={() => { if (token) changeFilter({ ratings: [x] }); else setAsked(ratingName(x)) }}>{ratingName(x)}</button>)}
       </div>
@@ -129,12 +129,12 @@ export default function Explorer({ active, history, variations, side, covered, n
         </div>
       ) : local && (
         <div className="connect" data-asked={asked || undefined}>
-          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : 'You see master games. Pick a rating to see what players of that level play.'}</p>
+          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : needsSignIn(problem) ? 'Stockfish suggestions still work without signing in.' : 'You see master games. Pick a rating to see what players of that level play.'}</p>
           {asked && <button type="button" className="primary" onClick={() => void login()}>Sign in with Lichess</button>}
         </div>
       )}
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
-      {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
+      {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
       <Builder fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />
     </div>

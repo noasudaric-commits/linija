@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Chess } from 'chess.js'
 import { summarize } from './summary'
 import { percent } from './explorer'
 import { playerKey } from './account'
 import { plural } from './plural.ts'
-import { analyse } from './engine'
+import { lossOf } from './loss.ts'
 import { deviationsKey, findMistakes, isReviewing, loadPuzzles, opened, saveReview, stopReview, unseen } from './review'
 import { isMe, readMe } from './me.ts'
 import Insights from './Insights.tsx'
@@ -16,23 +15,6 @@ import Accounts from './Accounts.tsx'
 import { type Cards } from './schedule'
 import type { Parked } from './library.ts'
 import type { RepertoireSide } from './repertoireStorage'
-
-const losses = new Map<string, number>()
-
-/** Koliko potez gubi prema najboljem, u centipješacima. */
-async function lossOf(path: string[], san: string) {
-  const key = [...path, san].join(' ')
-  const known = losses.get(key)
-  if (known !== undefined) return known
-  const game = new Chess()
-  for (const m of path) game.move(m)
-  const best = (await analyse(game.fen(), 13)).cp
-  game.move(san)
-  const after = game.isCheckmate() ? -10000 : game.isGameOver() ? 0 : (await analyse(game.fen(), 13)).cp
-  const loss = Math.min(1000, Math.max(0, best + after))
-  losses.set(key, loss)
-  return loss
-}
 
 const reviewedKey = 'linija:reviewed'
 function readReviewed(): string[] {

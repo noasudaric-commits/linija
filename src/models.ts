@@ -1,4 +1,6 @@
 import { Chess } from 'chess.js'
+import { readToken } from './account.ts'
+import { signInText } from './explorer.ts'
 
 export type ModelGame = { id: string; title: string; won: boolean | null }
 export type Model = { title: string; side: 'w' | 'b'; start: number; moves: string[]; ply: number; tries: number; right: number; total: number }
@@ -14,8 +16,8 @@ export function listModels(raw: Raw[], side: 'w' | 'b'): ModelGame[] {
 }
 
 async function get(url: string) {
-  const response = await fetch(url).catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
-  if (!response.ok) throw new Error(response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
+  const response = await fetch(url, { headers: readToken() ? { Authorization: `Bearer ${readToken()}` } : {} }).catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? signInText(true) : response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
   return response
 }
 

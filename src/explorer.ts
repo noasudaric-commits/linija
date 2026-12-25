@@ -33,12 +33,16 @@ export function coverage(stats: Stats, covered: string[]) {
   return percent(stats.moves.filter((m) => covered.includes(m.san)).reduce((sum, m) => sum + games(m), 0), games(stats))
 }
 
+/** Lichess traži prijavu: za rejting uvijek, a za bazu majstora ako je prestane davati bez nje. */
+export const signInText = (masters: boolean) => (masters ? 'Lichess now asks you to sign in to see master games.' : 'Connect Lichess to see statistics by rating.')
+export const needsSignIn = (text: string) => text === signInText(true) || text === signInText(false)
+
 export async function fetchStats(fen: string, filter: Filter | null, token: string): Promise<Stats> {
   // Bez rejtinga pita bazu majstora, koja radi i bez prijave.
   const query = new URLSearchParams(filter ? { variant: 'standard', fen, ratings: filter.ratings.join(), speeds: filter.speeds.join(), moves: '12', topGames: '0', recentGames: '0' } : { fen, moves: '12', topGames: '0' })
   const response = await fetch(`https://explorer.lichess.org/${filter ? 'lichess' : 'masters'}?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     .catch(() => { throw new Error('Lichess is not reachable. Check your internet connection.') })
-  if (!response.ok) throw new Error(response.status === 401 ? 'Connect Lichess to see statistics by rating.' : response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? signInText(!filter) : response.status === 429 ? 'Too many requests. Wait a minute.' : `Lichess: error ${response.status}.`)
   const { white, draws, black, moves }: Stats = await response.json()
   // Sprema se samo ono što se prikazuje, da stane više pozicija.
   return { white, draws, black, moves: moves.map(({ san, white, draws, black }) => ({ san, white, draws, black })) }
