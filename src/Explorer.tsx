@@ -77,6 +77,7 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
   }
 
   // Za tri najčešća izbora dohvaća i odgovore protivnika, da procjena novih poteza ima podlogu.
+  const resultSource = token ? `Lichess games, ${filterText(filter).replace(/^Rating/, 'rating')}` : 'master games, not your rating'
   const mine = (history.length % 2 === 0) === (side === 'w')
   const lookahead = assisted && mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
   const absent = lookahead.find((san) => !statsFor([...history, san]))
@@ -138,16 +139,16 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
             if (speeds.length) changeFilter({ speeds })
           }}>{label}</button>)}
         </div>
-      ) : local && (assisted || asked || needsSignIn(problem)) && (
+      ) : local && (
         <div className="connect" data-asked={asked || undefined}>
-          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : needsSignIn(problem) ? 'Stockfish suggestions still work without signing in.' : 'You see master games. Pick a rating to see what players of that level play.'}</p>
-          {asked && <button type="button" className="primary" onClick={() => void login()}>Sign in with Lichess</button>}
+          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : needsSignIn(problem) ? 'Stockfish suggestions still work without signing in.' : 'These are results of master games. Sign in to see results from the Lichess database at your rating.'}</p>
+          {!needsSignIn(problem) && <button type="button" className={asked ? 'primary' : undefined} onClick={() => void login()}>Sign in with Lichess</button>}
         </div>
       )}
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
-      {!assisted ? <Unassisted fen={fen} side={side} best={best} lines={bestLines} stats={stats ?? masters} band={token && stats ? filter.ratings.length === 1 ? `Rating ${ratingName(filter.ratings[0])}` : 'Players' : 'Master games'} onPeek={onPeek} onPlay={onPlayLine} /> : <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />}
+      {!assisted ? <Unassisted fen={fen} best={best} lines={bestLines} stats={stats} source={resultSource} onPeek={onPeek} onPlay={onPlayLine} /> : <Builder source={resultSource} onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />}
     </div>
     <div data-pane="stats">
     <Coverage on={fen} onPeek={onPeek} variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}

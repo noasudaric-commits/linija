@@ -6,18 +6,10 @@ import { peekable, type Peek } from './peek.ts'
 import { beforeMove, fromMate, isMate, showScore } from './score.ts'
 import ScorePill from './ScorePill.tsx'
 import { plural } from './plural.ts'
-import { games, percent, type Result, type Stats } from './explorer.ts'
+import type { Stats } from './explorer.ts'
+import Results from './Results.tsx'
 
 const known = new Map<string, Record<string, number>>()
-
-function Bar({ r }: { r: Result }) {
-  return (
-    <span className="wdl" title={`White ${percent(r.white, games(r))}%, draws ${percent(r.draws, games(r))}%, Black ${percent(r.black, games(r))}%`}>
-<b>{percent(r.white, games(r))}%</b><b>{percent(r.black, games(r))}%</b>
-      <span>{[r.white, r.draws, r.black].map((n, i) => <i key={i} style={{ width: `${(100 * n) / games(r)}%` }} />)}</span>
-    </span>
-  )
-}
 
 /** Dopunjava ocjene za poziciju: prvo najbolji potezi enginea, zatim ostali predloženi. */
 async function evaluate(fen: string, others: string[], alive: () => boolean, show: (evals: Record<string, number>) => void) {
@@ -37,14 +29,14 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 }
 
 type Props = {
-  fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
+  source: string; fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
   stats?: Stats; masters?: Stats; peers: boolean; active: boolean; reach?: number; onPlay: (san: string) => void; onPeek: (peek: Peek | null) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay, onPeek }: Props) {
+export default function Builder({ source, fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay, onPeek }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -75,23 +67,23 @@ export default function Builder({ fen, family, side, covered, band, costs, names
 
   return (
     <section className="builder" aria-label={mine ? 'Your moves' : 'Opponent replies'} data-peers={peers || undefined}>
+      <p className="saved source">Results: {source}</p>
       <div className="row-head" role="group" aria-label="Sort moves">
         <span>{mine ? 'Your move' : 'Opponent’s move'}</span>
-        {column('masters', 'Masters')}{peers && column('popular', band)}{column('eval', 'Eval')}{column('score', 'Results')}
+        {column('masters', 'Masters')}{peers && column('popular', band)}{column('eval', 'Eval')}{column('score', 'W / D / B %')}
       </div>
       {shown.map((r) => {
         const cp = r.cp === undefined ? undefined : turn === 'w' ? r.cp : -r.cp
         const often = !mine && reach !== undefined && r.share ? expected(reach * r.share) : ''
-        const few = r.n !== undefined && r.n < 100
         return (
           <button type="button" className="candidate" key={r.san} data-mine={r.mine || undefined} onClick={() => onPlay(r.san)}
             {...peekable(() => onPeek({ on: fen, from: fen, line: [r.san] }), () => onPeek(null))}
             aria-description={r.mine ? 'In your repertoire: play it' : 'Play and add to your repertoire'}>
-            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{short(names[r.san] || r.name)}{few && ' (few games)'}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
+            <span className="san"><b>{r.mine && '✓ '}{r.san}{r === best && <em>Suggested</em>}</b><small>{short(names[r.san] || r.name)}{costs[r.san] && <i>, ~{plural(costs[r.san], 'move', 'moves')} to learn</i>}</small></span>
             <span className="masters">{share(r.masters)}</span>
             {peers && <span>{share(r.share)}</span>}
             <span className={`cp ${cp === undefined ? 'none' : Math.abs(cp) < 5 ? 'even' : cp > 0 ? 'white' : 'black'}`}>{cp === undefined ? '' : isMate(cp) ? <ScorePill cp={cp} /> : showScore(cp)}</span>
-            {r.result ? <span className={few ? 'few' : undefined}><Bar r={r.result} /></span> : <span>–</span>}
+            {r.result ? <Results r={r.result} /> : <span>–</span>}
             {!mine && <span className="told"><span>{explain(fen, r.san)}</span><span title="How often you meet this move in your games, if you play your repertoire">{often}</span></span>}
           </button>
         )

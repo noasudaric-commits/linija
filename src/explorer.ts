@@ -26,6 +26,8 @@ export function readFilter(raw: string | null): Filter {
 }
 export const epd = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
 export const games = (r: Result) => r.white + r.draws + r.black
+/** Ispod sto partija postoci lako zavaraju. */
+export const small = (r: Result) => games(r) < 100
 export const percent = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0)
 
 /** Udio partija u kojima je protivnik odigrao potez na koji imaš odgovor. */
