@@ -870,7 +870,7 @@ export default function App() {
                 type="button"
                 data-square={square}
                 className={`square ${light ? 'light' : 'dark'} ${last && (last.from === square || last.to === square) ? 'last' : ''} ${piece?.type === 'k' && piece.color === view.turn() && view.inCheck() ? 'check' : ''}`}
-                style={reviewed && last && (last.from === square || last.to === square) ? { '--mark': labels[reviewed.label][2] } as CSSProperties : undefined}
+                style={reviewed && last && (last.from === square || last.to === square) ? { '--mark': labels[reviewed.label][1] } as CSSProperties : undefined}
                 aria-label={piece ? `${square} ${pieces[piece.color][piece.type]}` : square}
                 aria-pressed={selected === square}
                 onClick={() => clickSquare(square)}

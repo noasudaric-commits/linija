@@ -8,10 +8,11 @@ export type Label = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'boo
 export type Look = { cp: number; best: string; pv: string[]; second?: number }
 export type Row = { san: string; label: Label; before: number; after: number; accuracy: number; best: string; white: number }
 
-/** Znak, naziv i boja oznake; ikone su u Badge.tsx. */
-export const labels: Record<Label, [string, string, string]> = {
-  brilliant: ['!!', 'Brilliant', '#9a6bff'], great: ['!', 'Great', '#3f7dff'], best: ['★', 'Best', '#27a9e6'], excellent: ['▲', 'Excellent', '#4f9fc4'], good: ['●', 'Good', '#7c93a6'],
-  book: ['≡', 'Book', '#8a7fc0'], inaccuracy: ['?!', 'Inaccuracy', '#e3aa2f'], mistake: ['?', 'Mistake', '#ee8437'], miss: ['×', 'Miss', '#ea5f8c'], blunder: ['??', 'Blunder', '#e0453c'],
+/** Naziv, boja za polja i brojke, te gornja i donja boja pločice; crteži su u Badge.tsx. */
+export const labels: Record<Label, [string, string, string, string]> = {
+  brilliant: ['Brilliant', '#27bddb', '#4be3f2', '#0a96c8'], great: ['Great', '#5484f5', '#6f9bff', '#2c57d8'], best: ['Best', '#9277f5', '#a78bff', '#6a45e0'],
+  excellent: ['Excellent', '#6a9dc4', '#7fb0d6', '#3f739c'], good: ['Good', '#8597a6', '#93a6b6', '#5d7182'], book: ['Book', '#b18a68', '#c39a76', '#8a6343'],
+  inaccuracy: ['Inaccuracy', '#eaa92f', '#fbbd42', '#cb820f'], mistake: ['Mistake', '#ee7d3c', '#ff9d5c', '#d9601c'], miss: ['Miss', '#ee6089', '#ff86a8', '#d43f6d'], blunder: ['Blunder', '#e8493f', '#ff6d63', '#c42a27'],
 }
 
 /** Očekivani bodovi od 0 do 1 po Lichessovoj formuli; mat je siguran ishod. */

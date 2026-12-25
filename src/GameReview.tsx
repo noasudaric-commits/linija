@@ -105,10 +105,10 @@ export default function GameReview({ report, ply, extra, fen, onPeek, onLine, on
       <svg className="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Evaluation graph, White at the bottom" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); onPly(Math.round(((e.clientX - b.left) / b.width) * rows.length)) }}>
         <path d={`M0 40${points.map((p, i) => `L${x(i)} ${40 - 40 * p}`).join('')}L100 40Z`} />
         <line x1="0" x2="100" y1="20" y2="20" /><line className="now" x1={x(ply)} x2={x(ply)} y1="0" y2="40" />
-        {rows.map((r, i) => loud.includes(r.label) && r.label !== 'inaccuracy' && <path key={i} className="spot" d={`M${x(i + 1)} ${40 - 40 * r.white}h0`} style={{ stroke: labels[r.label][2] }} />)}
+        {rows.map((r, i) => loud.includes(r.label) && r.label !== 'inaccuracy' && <path key={i} className="spot" d={`M${x(i + 1)} ${40 - 40 * r.white}h0`} style={{ stroke: labels[r.label][1] }} />)}
       </svg>
       {ply === 0 && <div className="tally">
-        {(Object.keys(labels) as Label[]).map((l) => <div key={l} data-none={!sides.some((s) => s.counts[l]) || undefined}><span>{labels[l][1]}</span><b style={{ color: labels[l][2] }}>{sides[0].counts[l] ?? 0}</b><Badge label={l} /><b style={{ color: labels[l][2] }}>{sides[1].counts[l] ?? 0}</b></div>)}
+        {(Object.keys(labels) as Label[]).map((l) => <div key={l} data-none={!sides.some((s) => s.counts[l]) || undefined}><span>{labels[l][0]}</span><b style={{ color: labels[l][1] }}>{sides[0].counts[l] ?? 0}</b><Badge label={l} /><b style={{ color: labels[l][1] }}>{sides[1].counts[l] ?? 0}</b></div>)}
       </div>}
       <div className="moves" ref={list}>{rows.map((r, i) => <Fragment key={i}>{i % 2 === 0 && <small>{i / 2 + 1}.</small>}<button type="button" aria-current={ply === i + 1 ? 'step' : undefined} onClick={() => onPly(i + 1)}>{r.san}{loud.includes(r.label) && <Badge label={r.label} />}</button></Fragment>)}</div>
       {ply > 0 && <button type="button" className="quiet" onClick={() => onPly(0)}>Show the summary</button>}

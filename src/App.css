@@ -273,7 +273,10 @@ summary::-webkit-details-marker { display: none; }
 .trend b { text-align: right; }
 
 .mark { display: block; flex: none; width: 22px; height: 22px; }
-.board .mark { position: absolute; z-index: 7; top: -19%; right: -19%; width: 46%; height: 46%; filter: drop-shadow(0 2px 3px #0008); pointer-events: none; animation: appear .16s; }
+.sign { fill: #fff; color: #fff; }
+.sign.shade { fill: #000; color: #000; opacity: .2; }
+.sign .stroke { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.board .mark { position: absolute; z-index: 7; top: -19%; right: -19%; width: 47%; height: 47%; filter: drop-shadow(0 2px 3px #0007); pointer-events: none; animation: appear .16s; }
 .board .mark.edge { right: 0; }
 .board .mark.top-row { top: 0; }
 [data-motion='full'] .board .mark { animation: pop .26s var(--ease) .12s backwards; }
@@ -286,7 +289,7 @@ summary::-webkit-details-marker { display: none; }
 .graph .now { stroke: var(--go); stroke-width: 2; }
 .graph .spot { fill: none; stroke-width: 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .verdict { display: flex; align-items: flex-start; gap: 14px; min-height: 76px; animation: appear .2s; }
-.verdict > .mark { width: 38px; height: 38px; }
+.verdict > .mark { width: 42px; height: 42px; }
 .verdict > span:not(.eval-pill) { flex: 1; min-width: 0; }
 .verdict b { font-size: 19px; line-height: 26px; font-weight: 500; }
 .verdict p { margin-top: 4px; color: var(--muted); }
@@ -307,13 +310,13 @@ summary::-webkit-details-marker { display: none; }
 .players b { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tally > div { display: grid; grid-template-columns: 1fr 3.5em 26px 3.5em; align-items: center; min-height: 38px; }
 .tally b { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tally .mark { width: 24px; height: 24px; }
+.tally .mark { width: 26px; height: 26px; }
 .tally [data-none] { opacity: .4; }
 .moves { display: grid; grid-template-columns: 2.6em 1fr 1fr; gap: 2px 4px; max-height: 260px; overflow: auto; align-items: center; }
 .moves small { text-align: right; padding-right: 6px; }
 .moves button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 4px 10px; background: none; border-radius: 8px; text-align: left; font-weight: 500; }
 .moves button[aria-current], .moves button[aria-current]:hover:enabled { background: var(--chosen); }
-.moves .mark { width: 19px; height: 19px; }
+.moves .mark { width: 21px; height: 21px; }
 
 /* Ostalo u plohi */
 .lines { list-style: none; margin: 0; padding: 0 var(--pad) 10px; font-size: 13px; }
