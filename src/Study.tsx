@@ -28,6 +28,7 @@ type Props = {
   draft: boolean
   line: string[]
   assisted: boolean
+  counting: boolean
   onAssisted: (next: boolean) => void
   best?: Evaluation
   bestLines: { cp: number; line: string[] }[]
@@ -38,7 +39,7 @@ type Props = {
 
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-export default function Study({ side, active, repertoire, onChange, onTrain, onModel, onPeek, onLine, draft, line, assisted, onAssisted, best, bestLines, onPlayLine }: Props) {
+export default function Study({ side, active, repertoire, onChange, onTrain, onModel, onPeek, onLine, draft, line, counting, assisted, onAssisted, best, bestLines, onPlayLine }: Props) {
   const [status, setStatus] = useState('')
   const { history, notes = {}, marks = {}, chapters = [] } = repertoire
   const key = history.join(' ')
@@ -64,7 +65,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
       {others.map((path) => (
         <button type="button" data-pane="moves" key={path.join(' ')} onClick={() => onChange({ ...repertoire, history: path })}>Same position by another move order: {path.join(' ')}</button>
       ))}
-      <Explorer assisted={assisted} onAssisted={onAssisted} best={best} bestLines={bestLines} onPlayLine={onPlayLine} onPeek={onPeek} active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} names={custom}
+      <Explorer counting={counting} assisted={assisted} onAssisted={onAssisted} best={best} bestLines={bestLines} onPlayLine={onPlayLine} onPeek={onPeek} active={active} onOpen={(path) => onChange({ ...repertoire, history: path })} onGrow={(variations) => onChange({ ...repertoire, variations })} history={history} variations={repertoire.variations} side={side} covered={Object.keys(node)} names={custom}
         onPlay={(san) => onChange({ ...repertoire, history: [...history, san], variations: addMove(repertoire.variations, history, san) })} />
       <div data-pane="lines">
       <Models fen={at(history)} side={side} onModel={onModel}

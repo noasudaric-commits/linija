@@ -12,6 +12,7 @@ import { epd } from './explorer'
 import { backupDue, streakKey } from './backup'
 import { progress, quota, type Cards, type Daily } from './schedule'
 import { plural } from './plural.ts'
+import { readBand } from './local.ts'
 import { analyseCoverage, readGoal } from './coverage.ts'
 import { readToken } from './account'
 import { readFilter, statsKey, type Stats } from './explorer.ts'
@@ -38,6 +39,8 @@ function readStreak(): { days: number; lines: number } {
 function readCoverage(books: Record<Side, Parked[]>) {
   let cache: Record<string, Stats> = {}
   try { cache = JSON.parse(localStorage.getItem('linija:stats') ?? '{}') ?? {} } catch { /* nema statistike */ }
+  // Bez prijave pokrivenost ovisi o odabranom rejtingu i računa se tek u repertoaru.
+  if (!readToken() && readBand(localStorage)) return []
   const filter = readToken() ? readFilter(localStorage.getItem('linija:filter')) : null
   const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
   return (['w', 'b'] as const).flatMap((side) => books[side].flatMap(({ repertoire }, book) => {

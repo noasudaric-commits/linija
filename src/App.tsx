@@ -1120,6 +1120,7 @@ export default function App() {
           line={line}
           draft={draft !== null}
           onLine={(path, name) => { goTo(path); setTip(path); setDraft(name ?? null) }}
+          counting={sub === 'stats'}
           assisted={assisted}
           onAssisted={(next) => { setAssisted(next); try { localStorage.setItem(assistKey, next ? '1' : '0') } catch { /* izbor vrijedi do osvježavanja */ } }}
           best={five}

@@ -29,14 +29,14 @@ async function evaluate(fen: string, others: string[], alive: () => boolean, sho
 }
 
 type Props = {
-  source: string; fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
+  fen: string; /** Otvaranje iz naslova. */ family: string; side: 'w' | 'b'; covered: string[]; band: string; costs: Record<string, number>; names: Record<string, string>
   stats?: Stats; masters?: Stats; peers: boolean; active: boolean; reach?: number; onPlay: (san: string) => void; onPeek: (peek: Peek | null) => void
 }
 
 const share = (value?: number) => (value === undefined ? '–' : value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`)
 
 /** `stats` su partije po kojima se mjeri uspjeh: tvoj rejting ako je račun povezan, inače majstori. */
-export default function Builder({ source, fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay, onPeek }: Props) {
+export default function Builder({ fen, family, side, covered, band, costs, names, stats, masters, peers, active, reach, onPlay, onPeek }: Props) {
   const [sort, setSort] = useState<Sort>('popular')
   const [found, setFound] = useState<{ fen: string; evals: Record<string, number> }>({ fen: '', evals: {} })
   const [problem, setProblem] = useState('')
@@ -67,7 +67,6 @@ export default function Builder({ source, fen, family, side, covered, band, cost
 
   return (
     <section className="builder" aria-label={mine ? 'Your moves' : 'Opponent replies'} data-peers={peers || undefined}>
-      <p className="saved source">Results: {source}</p>
       <div className="row-head" role="group" aria-label="Sort moves">
         <span>{mine ? 'Your move' : 'Opponent’s move'}</span>
         {column('masters', 'Masters')}{peers && column('popular', band)}{column('eval', 'Eval')}{column('score', 'W / D / B %')}

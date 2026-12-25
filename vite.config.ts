@@ -9,7 +9,7 @@ function offline(): Plugin {
     name: 'linija-offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      const fixed = readdirSync('public').filter((f) => !f.startsWith('.'))
+      const fixed = readdirSync('public', { withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith('.')).map((f) => f.name)
       const files = ['./', ...fixed, ...Object.keys(bundle).filter((f) => f !== 'index.html')]
       const template = readFileSync('src/sw.js', 'utf8')
       const hash = createHash('sha256').update(template)

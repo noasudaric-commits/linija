@@ -6,10 +6,10 @@ import Results from './Results.tsx'
 import ScorePill from './ScorePill.tsx'
 import { shares } from './shares.ts'
 
-type Props = { fen: string; best?: Evaluation; lines: { cp: number; line: string[] }[]; stats?: Stats; source: string; onPeek: (peek: Peek | null) => void; onPlay: (line: string[]) => void }
+type Props = { fen: string; best?: Evaluation; lines: { cp: number; line: string[] }[]; stats?: Stats; onPeek: (peek: Peek | null) => void; onPlay: (line: string[]) => void }
 
 /** Samo podaci o poziciji, bez preporuka. Stockfish daje ocjenu i linije, a svi postoci su stvarni rezultati iz Lichessove baze. */
-export default function Unassisted({ fen, best, lines, stats, source, onPeek, onPlay }: Props) {
+export default function Unassisted({ fen, best, lines, stats, onPeek, onPlay }: Props) {
   const n = stats ? games(stats) : 0
   const [white, draw, black] = stats ? shares(stats) : [0, 0, 0]
   const whiteCp = best ? (fen.split(' ')[1] === 'w' ? best.cp : -best.cp) : 0
@@ -23,8 +23,8 @@ export default function Unassisted({ fen, best, lines, stats, source, onPeek, on
         <div><dt>Black won</dt><dd>{n ? `${black}%` : stats ? '–' : '…'}</dd></div>
       </dl>
       {stats && n > 0 && <div className="results"><span className="bar">{[stats.white, stats.draws, stats.black].map((x, i) => <i key={i} style={{ width: `${(100 * x) / n}%` }} />)}</span>
-        <small><span>{source}</span><span>{n.toLocaleString('en-GB')} {n === 1 ? 'game' : 'games'}{small(stats) && ', small sample'}</span></small></div>}
-      {stats && !n && <p className="saved">{source}: nobody has reached this position.</p>}
+        <small><span>All games from this position</span><span>{n.toLocaleString('en-GB')} {n === 1 ? 'game' : 'games'}{small(stats) && ', small sample'}</span></small></div>}
+      {stats && !n && <p className="saved">Nobody has reached this position.</p>}
       <div className="five" role="group" aria-label="Five best lines">
         <div className="five-head"><span>{best ? `${best.name}, depth ${best.depth}` : 'Stockfish is calculating…'}</span><span>Played</span><span>W / D / B %</span></div>
         {lines.map(({ cp, line }) => {

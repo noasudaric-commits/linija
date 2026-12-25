@@ -6,6 +6,7 @@ import Unassisted from './Unassisted.tsx'
 import type { Evaluation } from './engine'
 import { openings } from './openings.ts'
 import { allRatings, allSpeeds, epd, fetchStats, filterText, games, needsSignIn, readFilter, statsKey, type Filter, type Stats } from './explorer.ts'
+import { bandKey, bandText, localStats, readBand, sampleMonth, sampleText } from './local.ts'
 import Autofill from './Autofill.tsx'
 import { estimateMoves, reachOf } from './autofill.ts'
 import Coverage from './Coverage.tsx'
@@ -19,14 +20,23 @@ const load = (): Cache => { try { return JSON.parse(localStorage.getItem('linija
 const ratingName = (x: string) => (x === '0' ? '<1000' : x === '2500' ? '2500+' : x)
 const at = (path: string[]) => { const game = new Chess(); for (const san of path) game.move(san); return game.fen() }
 
-type Props = { assisted: boolean; onAssisted: (next: boolean) => void; best?: Evaluation; bestLines: { cp: number; line: string[] }[]; onPlayLine: (line: string[]) => void; onPeek: (peek: Peek | null) => void; active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
+const none: Stats = { white: 0, draws: 0, black: 0, moves: [] }
+/** Rezultati iz ugrađenog uzorka; `null` je pozicija koje u njemu nema. */
+type Own = Record<string, Stats | null>
+const ownKey = (band: string, path: string[]) => `${band}|${path.join(' ')}`
 
-export default function Explorer({ assisted, onAssisted, best, bestLines, onPlayLine, onPeek, active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
+type Props = { counting: boolean; assisted: boolean; onAssisted: (next: boolean) => void; best?: Evaluation; bestLines: { cp: number; line: string[] }[]; onPlayLine: (line: string[]) => void; onPeek: (peek: Peek | null) => void; active: boolean; history: string[]; variations: Variations; side: 'w' | 'b'; covered: string[]; names: Record<string, string>; onPlay: (san: string) => void; onGrow: (variations: Variations) => void; onOpen: (path: string[]) => void }
+
+export default function Explorer({ counting, assisted, onAssisted, best, bestLines, onPlayLine, onPeek, active, history, variations, side, covered, names, onPlay, onGrow, onOpen }: Props) {
   const [cache, setCache] = useState(load)
   const latest = useRef(cache)
   const stop = useRef(false)
   const [token] = useState(readToken)
-  const [asked, setAsked] = useState('')
+  // Bez prijave rejting dolazi iz ugrađenog uzorka; prazno znači partije majstora.
+  const [band, setBand] = useState(() => readBand(localStorage))
+  const own = token ? '' : band
+  const [ownStats, setOwnStats] = useState<Own>({})
+  const ownNow = useRef(ownStats)
   const [filter, setFilter] = useState(() => readFilter(localStorage.getItem('linija:filter')))
   const [problem, setProblem] = useState('')
   const [status, setStatus] = useState('')
@@ -35,14 +45,17 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
   const fen = at(history)
   const family = history.reduce((name, _, i) => openings[epd(at(history.slice(0, i + 1)))]?.split(':')[0] ?? name, '')
   const source: Filter | null = token ? filter : null
-  const statsFor = (path: string[]) => cache[statsKey(source, at(path))]
+  const statsFor = (path: string[]) => { const found = ownStats[ownKey(own, path)]; return own ? found === null ? none : found : cache[statsKey(source, at(path))] }
   const [goal, setGoal] = useState(() => readGoal(localStorage))
   // Izračun ne ovisi o trenutnoj poziciji, pa listanje poteza ne čeka na njega.
-  const report = useMemo(() => analyseCoverage(variations, side, (path) => cache[statsKey(token ? filter : null, at(path))], goal), [variations, side, cache, token, filter, goal])
+  const report = useMemo(() => analyseCoverage(variations, side, (path) => own ? ownStats[ownKey(own, path)] ?? (ownStats[ownKey(own, path)] === null ? none : undefined) : cache[statsKey(token ? filter : null, at(path))], goal), [variations, side, cache, token, filter, goal, own, ownStats])
   const masters = cache[statsKey(null, fen)]
-  const stats = cache[statsKey(source, fen)]
+  const mineNow = own ? ownStats[ownKey(own, history)] : undefined
+  // Pozicija koje nema u uzorku pokazuje majstore, i to piše uz rezultate.
+  const absentHere = own !== '' && mineNow === null
+  const stats = own && !absentHere ? mineNow ?? undefined : cache[statsKey(source, fen)]
   // Majstori i tvoj rejting dolaze sami, jedan za drugim; nakon greške čeka da korisnik nešto promijeni.
-  const wanted = !masters ? 'masters' : !stats ? 'peers' : ''
+  const wanted = !masters ? 'masters' : token && !stats ? 'peers' : ''
   useEffect(() => {
     if (!active || !local || !wanted || problem) return
     let alive = true
@@ -54,6 +67,20 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
     }, 350)
     return () => { alive = false; clearTimeout(timer) }
   }, [active, local, wanted, problem, fen, filter, token])
+
+  async function loadOwn(paths: string[][]) {
+    const fresh = paths.filter((path) => !(ownKey(own, path) in ownNow.current))
+    if (!fresh.length) return
+    const found = await Promise.all(fresh.map(async (path) => [ownKey(own, path), await localStats(at(path), own)] as const))
+    ownNow.current = { ...ownNow.current, ...Object.fromEntries(found) }
+    setOwnStats(ownNow.current)
+  }
+
+  function changeBand(next: string) {
+    setBand(next)
+    setProblem('')
+    try { localStorage.setItem(bandKey, next) } catch { /* izbor vrijedi do osvježavanja */ }
+  }
 
   function changeFilter(change: Partial<Filter>) {
     const next = readFilter(JSON.stringify({ ...filter, ...change }))
@@ -70,6 +97,7 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
 
   /** Jedna pozicija, s razmakom koji Lichess podnosi. */
   async function loadPath(path: string[]) {
+    if (own) return loadOwn([path])
     const f = at(path)
     const found = await fetchStats(f, source, token.trim())
     store({ ...latest.current, [statsKey(source, f)]: found })
@@ -77,7 +105,7 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
   }
 
   // Za tri najčešća izbora dohvaća i odgovore protivnika, da procjena novih poteza ima podlogu.
-  const resultSource = token ? `Lichess games, ${filterText(filter).replace(/^Rating/, 'rating')}` : 'master games, not your rating'
+  const resultSource = token ? `Lichess games, ${filterText(filter).replace(/^Rating/, 'rating')}` : own && !absentHere ? sampleText(own) : `master games${absentHere ? `, because the sample has no games here at ${bandText(own)}` : ''}`
   const mine = (history.length % 2 === 0) === (side === 'w')
   const lookahead = assisted && mine && !covered.length ? (stats?.moves ?? []).slice(0, 3).map((m) => m.san) : []
   const absent = lookahead.find((san) => !statsFor([...history, san]))
@@ -85,7 +113,7 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
   const earlier = mine || !assisted ? undefined : history.map((_, i) => history.slice(0, i)).find((path) => (path.length % 2 === 0) !== (side === 'w') && !statsFor(path))
   const absentPath = absent ? [...history, absent].join(' ') : earlier?.join(' ')
   useEffect(() => {
-    if (!active || !local || wanted || problem || busy || absentPath === undefined) return
+    if (own || !active || !local || wanted || problem || busy || absentPath === undefined) return
     let alive = true
     const f = at(absentPath.split(' ').filter(Boolean))
     const timer = setTimeout(() => {
@@ -94,7 +122,18 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
         (error) => { if (alive) setProblem(error.message) })
     }, 600)
     return () => { alive = false; clearTimeout(timer) }
-  }, [active, local, wanted, problem, busy, absentPath, filter, token])
+  }, [own, active, local, wanted, problem, busy, absentPath, filter, token])
+  // Ugrađeni podaci dolaze odmah: pozicija, put do nje i tri najčešća izbora; za pokrivenost sve što joj treba.
+  const need = !own ? '' : JSON.stringify([
+    ...(active ? [history, ...history.map((_, i) => history.slice(0, i)), ...lookahead.map((san) => [...history, san])] : []),
+    ...(counting ? report.missing : []),
+  ].filter((path) => !(ownKey(own, path) in ownStats)))
+  useEffect(() => {
+    if (!need || need === '[]' || problem) return
+    let alive = true
+    loadOwn(JSON.parse(need)).catch((error) => { if (alive) setProblem(error.message) })
+    return () => { alive = false }
+  }, [need, problem]) // eslint-disable-line react-hooks/exhaustive-deps
   const reach = reachOf(history, side, statsFor)
   const costs = Object.fromEntries(lookahead.flatMap((san) => { const next = statsFor([...history, san]); return next && reach !== undefined ? [[san, 1 + estimateMoves(next, reach, goal)]] : [] }))
 
@@ -130,33 +169,33 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
         <small>{assisted ? 'Linija suggests moves and explains them' : 'Only data, you choose the moves'}</small>
       </div>
       <div className="ratings" role="group" aria-label="Show what players of this rating play">
-        {allRatings.map((x) => <button type="button" key={x} aria-pressed={Boolean(token) && filter.ratings.includes(x)} onClick={() => { if (token) changeFilter({ ratings: [x] }); else setAsked(ratingName(x)) }}>{ratingName(x)}</button>)}
+        {!token && <button type="button" aria-pressed={!own} onClick={() => changeBand('')}>Masters</button>}
+        {allRatings.map((x) => <button type="button" key={x} aria-pressed={token ? filter.ratings.includes(x) : own === x} onClick={() => { if (token) changeFilter({ ratings: [x] }); else changeBand(x) }}>{ratingName(x)}</button>)}
       </div>
-      {token ? (
+      {token && (
         <div className="ratings speeds" role="group" aria-label="Time control">
           {Object.entries(allSpeeds).map(([x, label]) => <button type="button" key={x} aria-pressed={filter.speeds.includes(x)} onClick={() => {
             const speeds = filter.speeds.includes(x) ? filter.speeds.filter((s) => s !== x) : [...filter.speeds, x]
             if (speeds.length) changeFilter({ speeds })
           }}>{label}</button>)}
         </div>
-      ) : local && (
-        <div className="connect" data-asked={asked || undefined}>
-          <p>{asked ? `To see what ${asked} players play, sign in with your free Lichess account.` : needsSignIn(problem) ? 'Stockfish suggestions still work without signing in.' : 'These are results of master games. Sign in to see results from the Lichess database at your rating.'}</p>
-          {!needsSignIn(problem) && <button type="button" className={asked ? 'primary' : undefined} onClick={() => void login()}>Sign in with Lichess</button>}
-        </div>
       )}
+      {local && <div className="connect">
+        <p>Results: {resultSource}</p>
+        {!token && <button type="button" className="quiet" title="Free. Adds every speed and rarer positions." onClick={() => void login()}>Sign in for all games</button>}
+      </div>}
       {loginProblem() && !token && <p className="filter">{loginProblem()}</p>}
       {problem ? <p className="filter">{problem} <button type="button" className="quiet" onClick={() => setProblem('')}>Try again</button>{!token && needsSignIn(problem) && <button type="button" className="quiet" onClick={() => void login()}>Sign in with Lichess</button>}{token && <button type="button" className="quiet" onClick={() => void login()}>Sign in again</button>}</p>
         : stats && !games(stats) && <p className="filter">No games at this level reached this position.</p>}
-      {!assisted ? <Unassisted fen={fen} best={best} lines={bestLines} stats={stats} source={resultSource} onPeek={onPeek} onPlay={onPlayLine} /> : <Builder source={resultSource} onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token)} active={active} onPlay={onPlay} />}
+      {!assisted ? <Unassisted fen={fen} best={best} lines={bestLines} stats={stats} onPeek={onPeek} onPlay={onPlayLine} /> : <Builder onPeek={onPeek} family={family} reach={reach} fen={fen} side={side} covered={covered} band={own ? ratingName(own) : filter.ratings.length === 1 ? ratingName(filter.ratings[0]) : 'Players'} costs={costs} names={names} stats={stats} masters={masters} peers={Boolean(token) || (own !== '' && !absentHere)} active={active} onPlay={onPlay} />}
     </div>
     <div data-pane="stats">
     <Coverage on={fen} onPeek={onPeek} variations={variations} side={side} report={report} goal={goal} onOpen={onOpen}
       onGoal={(next) => { setGoal(next); try { localStorage.setItem(goalKey, String(next)) } catch { /* vrijedi do osvježavanja */ } }} />
     <details open>
       <summary>Statistics for the whole repertoire</summary>
-      <p>{token ? filterText(filter) : 'Master games'}</p>
-      {local ? (
+      <p>{own ? `Lichess games, ${bandText(own)}, ${sampleMonth}. Loaded automatically.` : token ? filterText(filter) : 'Master games'}</p>
+      {own ? null : local ? (
         <div className="move-toolbar">
           {busy ? <button type="button" onClick={() => { stop.current = true }}>Stop</button> : <button type="button" onClick={() => void download()}>Download for the whole repertoire</button>}
           <button type="button" onClick={() => saveFile('linija-statistics.json', JSON.stringify(cache))}>Export statistics</button>
@@ -174,7 +213,7 @@ export default function Explorer({ assisted, onAssisted, best, bestLines, onPlay
       </label>
       <p role="status">{status}</p>
     </details>
-    {local && <Autofill key={side} variations={variations} side={side} goal={goal} fenAt={at} known={(path) => latest.current[statsKey(source, at(path))]} load={loadPath} onGrow={onGrow} />}
+    {local && <Autofill key={side + own} variations={variations} side={side} goal={goal} fenAt={at} known={(path) => { const found = ownNow.current[ownKey(own, path)]; return own ? found === null ? none : found : latest.current[statsKey(source, at(path))] }} load={loadPath} onGrow={onGrow} />}
     </div>
     </>
   )

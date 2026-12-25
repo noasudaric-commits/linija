@@ -174,7 +174,7 @@ summary::-webkit-details-marker { display: none; }
 .close { display: flex; align-items: center; gap: 4px; margin-left: -10px; padding-inline: 4px 10px; background: none; color: var(--muted); }
 .close:hover:enabled { background: none; color: var(--ink); }
 .ratings { display: flex; gap: 2px; margin: 0 -8px 8px; overflow: auto hidden; scrollbar-width: none; }
-.ratings button { flex: 1 0 auto; min-height: 34px; padding: 4px 8px; border: 0; background: none; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ratings button { flex: 1 0 auto; min-height: 34px; padding: 4px 5px; border: 0; background: none; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ratings [aria-pressed='true'], .ratings [aria-pressed='true']:hover:enabled { background: var(--chosen); color: var(--ink); }
 .speeds [aria-pressed='true'], .speeds [aria-pressed='true']:hover:enabled { background: var(--chosen); color: var(--ink); }
 .bots { margin: 0; }
@@ -192,7 +192,6 @@ summary::-webkit-details-marker { display: none; }
 .brushes button:hover:enabled { background: #93a2ad; }
 .brushes [aria-pressed='true'], .brushes [aria-pressed='true']:hover:enabled { background: #a9c6f5; box-shadow: 0 0 0 3px var(--go); }
 .connect { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
-.connect[data-asked] { padding: 10px 12px; border-radius: 6px; background: var(--chosen); color: var(--ink); }
 .connect button { flex: none; }
 .accounts { border-bottom: 1px solid var(--line); margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad) 10px; }
 .account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 54px; padding: 6px 0; }
@@ -510,8 +509,6 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
 .data .eval-pill { min-width: 46px; padding: 2px 6px; border-radius: 5px; font-size: 13px; }
 .data .facts .eval-pill { display: inline-block; font-size: 16px; line-height: 22px; }
 .results { display: grid; gap: 6px; }
-.source { margin-bottom: 2px; }
-.results small span:first-child::first-letter { text-transform: uppercase; }
 .results .bar { display: flex; gap: 1px; height: 6px; border-radius: 3px; overflow: hidden; }
 .bar i { background: light-dark(#aebac4, #e6eaec); }
 .bar i:nth-child(2) { background: light-dark(#d5dce2, #5b6771); }
@@ -533,9 +530,9 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
   .panel .branches-head :is(button, summary) { min-height: 40px; }
   .panel .mark-row button { min-width: 0; flex: 1; padding: 0; }
   .panel .mark-row .comment { flex: none; }
-  .variation-panel[data-sub='moves'] .connect { order: -2; margin: 0; }
-  .connect:not([data-asked]) p { display: none; }
-  .panel .connect button { min-height: 36px; }
+  .variation-panel[data-sub='moves'] :is(.connect, .ratings) { order: -2; margin-block: 0; }
+  .panel .connect button { min-height: 36px; padding-inline: 0; }
+  [data-compact] .panel .ratings button { min-height: 34px; }
   [data-compact] .assist { order: -2; margin-bottom: 0; }
   .panel .assist button { min-height: 36px; }
   .assist small { display: none; }

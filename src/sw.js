@@ -19,5 +19,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(async () => (await (await caches.open(cacheName)).match('./')) ?? Response.error()))
     return
   }
-  event.respondWith(caches.open(cacheName).then((cache) => cache.match(request)).then((hit) => hit ?? fetch(request)))
+  event.respondWith(caches.open(cacheName).then(async (cache) => {
+    const hit = await cache.match(request)
+    if (hit) return hit
+    const response = await fetch(request)
+    // Rezultati otvaranja spremaju se tek kad zatrebaju, pa ista pozicija radi i bez interneta.
+    if (response.ok && new URL(request.url).pathname.includes('/stats/')) await cache.put(request, response.clone())
+    return response
+  }))
 })
