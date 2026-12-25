@@ -45,6 +45,8 @@ import { recordLine, type Streak } from './streak'
 import Icon from './Icon'
 import { Confetti, PlayerBar } from './Extras'
 import Home from './Home'
+import FreeBoard from './FreeBoard.tsx'
+import { erase, freeKey, newFree, place, readFree, shift, type Free, type Setup } from './free.ts'
 import { ask } from './dialog'
 import './pieces.css'
 import './App.css'
@@ -82,7 +84,7 @@ export default function App() {
   const [{ workspace, canSave }, setWorkspace] = useState(loadWorkspace)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
   const [selected, setSelected] = useState<Square | null>(null)
-  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'home'>(() => ({ '#repertoire': 'rep', '#games': 'games', '#puzzles': 'puzzle', '#training': 'train', '#play': 'play', '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
+  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'board' | 'home'>(() => ({ '#repertoire': 'rep', '#games': 'games', '#puzzles': 'puzzle', '#training': 'train', '#play': 'play', '#board': 'board', '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
   const [look, setLook] = useState<{ set: string; board: string; theme?: string }>(() => {
     try { return JSON.parse(localStorage.getItem('linija:look') ?? '') } catch { return { set: 'linija', board: 'gray' } }
   })
@@ -116,6 +118,8 @@ export default function App() {
   const [slip, setSlip] = useState<Slip | null>(null)
   const [punished, setPunished] = useState(false)
   const slipped = useRef(false)
+  const [free, setFree] = useState(() => readFree(localStorage))
+  const [setup, setSetup] = useState<Setup | null>(null)
   const [me, setMe] = useState(() => readMe(localStorage))
   const [daily, setDaily] = useState(() => readDaily(localStorage, new Date()))
   const [savedAt, setSavedAt] = useState(() => Number(localStorage.getItem(backupKey)) || 0)
@@ -142,19 +146,21 @@ export default function App() {
   const [puzzleStart, setPuzzleStart] = useState<Puzzle | null>(null)
   const [puzzleFailed, setPuzzleFailed] = useState(false)
   const [score, setScore] = useState(() => readScore(localStorage))
-  const base = review && tab === 'review' ? review.report.color : model && tab === 'model' ? model.side : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
+  const base = review && tab === 'review' ? review.report.color : model && tab === 'model' ? model.side : tab === 'board' ? 'w' : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
   const side: RepertoireSide = flipped ? (base === 'w' ? 'b' : 'w') : base
   const files = side === 'w' ? 'abcdefgh' : 'hgfedcba'
   const ranks = side === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
 
-  const game = calc ? after(calc.fen, calc.line) : new Chess(puzzle?.fen)
+  const freeing = tab === 'board'
+  const placing = freeing ? setup : null
+  const game = calc ? after(calc.fen, calc.line) : placing ? new Chess(placing.fen, { skipValidation: true }) : new Chess(freeing ? free.fen : puzzle?.fen)
   const training = tab === 'train' && trainOpen
   const choosing = tab === 'train' && !trainOpen
   const editing = tab === 'rep' && repOpen
   const playing = tab === 'play'
   const drillPath = drill.side === activeSide && (playing || hasPath(variations, drill.path)) ? drill.path : []
   const drillNode = playing ? {} : continuations(variations, drillPath)
-  if (!puzzle && !calc) for (const san of tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
+  if (!puzzle && !calc && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? review.report.moves.slice(0, review.ply) : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
   if (training && slip) game.move(slip.san)
   const fen = game.fen()
   // Računanje: ploča stoji nekoliko poteza ranije, a potezi do zadatka crtaju se kao numerirane strelice.
@@ -163,14 +169,14 @@ export default function App() {
   const blind = trail.length > 0 || calc !== null
   const last = blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
   const reviewed = tab === 'review' && review ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
-  const best = engineOn && evaluation?.fen === fen ? evaluation : undefined
+  const best = engineOn && !placing && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
   // Nakon koraka natrag „Next” vraća istu granu, a ne uvijek prvu.
   const line = tip.length >= history.length && history.every((san, i) => tip[i] === san) && hasPath(variations, tip) ? tip : history
   const nextMove = line[history.length] ?? nextMoves[0]
 
-  const legalMoves = selected
+  const legalMoves = selected && !placing
     ? game.moves({ square: selected, verbose: true })
     : []
 
@@ -300,6 +306,18 @@ export default function App() {
     })
   }
 
+  function changeFree(next: Free) {
+    setFree(next)
+    setSelected(null)
+    try { localStorage.setItem(freeKey, JSON.stringify(next)) } catch { /* ploča vrijedi do osvježavanja */ }
+  }
+
+  const stepFree = (at: number) => { if (at >= 0 && at <= free.path.length) changeFree({ ...free, at }) }
+
+  function openBoard() {
+    setTab('board'); setPuzzle(null); setSelected(null); setNote('')
+  }
+
   const previous = useRef<{ plies: number; from?: string; to?: string }>({ plies: 0 })
   useLayoutEffect(() => {
     const before = previous.current
@@ -320,11 +338,11 @@ export default function App() {
   }, [fen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!engineOn || training || playing || new Chess(fen).isGameOver()) return
+    if (!engineOn || placing || training || playing || new Chess(fen).isGameOver()) return
     const show = (e: Evaluation) => setEvaluation({ ...e, fen })
     analyse(fen, 18, 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
     return stopLive
-  }, [engineOn, fen, training, playing])
+  }, [engineOn, fen, training, playing, placing])
 
   const opponentTurn = (training || playing) && game.turn() !== activeSide
   useEffect(() => {
@@ -455,7 +473,13 @@ export default function App() {
         setReview({ ...review, ply: Math.max(0, Math.min(review.report.moves.length, review.ply + (event.key === 'ArrowRight' ? 1 : -1))) })
         return
       }
-      if (!editing || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
+      if (!(editing || freeing) || puzzle || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || document.querySelector('dialog[open]') || event.altKey) return
+      if (freeing) {
+        const at = { ArrowLeft: free.at - 1, ArrowRight: free.at + 1, Home: 0, End: free.path.length }[event.key]
+        if (at === undefined || placing || event.metaKey || event.ctrlKey) return
+        event.preventDefault()
+        return stepFree(at)
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
         event.preventDefault()
         undo()
@@ -600,6 +624,14 @@ export default function App() {
     if (calc && calc.step !== 'pick' && calc.step !== 'line') return
     if (tab === 'model' && (!model || game.turn() !== model.side)) return
     if (tab === 'review' || checking || punished || opponentTurn || (puzzle && !puzzle.best) || (tab === 'puzzle' && !puzzle)) return
+    if (placing) {
+      const { fen: before, brush } = placing
+      const piece = game.get(square)
+      if (selected && (wasDropped() || !brush)) setSetup({ ...placing, fen: shift(before, selected, square) })
+      else if (!brush) return setSelected(piece ? square : null)
+      else setSetup({ ...placing, fen: brush === 'x' || (piece && piece.color + piece.type === brush) ? erase(before, square) : place(before, square, brush) })
+      return setSelected(null)
+    }
     if (square === selected) {
       setSelected(null)
       return
@@ -677,6 +709,7 @@ export default function App() {
         setNote(puzzle.played ? `Correct! In the game you played ${puzzle.played}.` : 'Correct! Puzzle solved.')
         return
       }
+      if (freeing) return changeFree({ ...free, path: [...free.path.slice(0, free.at), move.san], at: free.at + 1 })
       if (playing) {
         setSelected(null)
         setDrill({ side: activeSide, path: [...drillPath, move.san] })
@@ -726,6 +759,7 @@ export default function App() {
         <button type="button" aria-pressed={tab === 'puzzle'} onClick={() => { if (tab !== 'puzzle') { setPuzzle(null); setNote(''); setWanted('') } setTab('puzzle') }}><Icon name="puzzle" />Puzzles</button>
         <button type="button" aria-pressed={tab === 'train'} onClick={() => { setTab('train'); setTrainOpen(false); setPuzzle(null); setSelected(null); setSlip(null); setNote('') }}><Icon name="target" />Training</button>
         <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); newGame(activeSide) }}><Icon name="swords" />Play</button>
+        <button type="button" aria-pressed={freeing} onClick={openBoard}><Icon name="board" />Board</button>
       </nav>
       {!window.claude && <button type="button" className="account" onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="user" />{me[0]?.user || 'Connect accounts'}</button>}
       <details className="settings">
@@ -746,7 +780,7 @@ export default function App() {
       </details>
       </header>
       <div className="stage">
-      {engineOn && !training && !playing && !puzzle?.best && (
+      {engineOn && !placing && !training && !playing && !puzzle?.best && (
         <div className="eval">
           <span style={{ width: `${50 + Math.max(-50, Math.min(50, whiteCp / 12))}%` }} />
           <b>{best ? `${Math.abs(whiteCp) >= 10000 ? 'mate' : (whiteCp / 100).toFixed(1)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
@@ -795,8 +829,8 @@ export default function App() {
                 {piece && (
                   <span
                     className={`pc ${names[piece.type]} ${piece.color === 'w' ? 'white' : 'black'}`}
-                    data-own={(!blind && piece.color === game.turn()) || undefined}
-                    onPointerDown={(event) => { if (!blind && piece.color === game.turn()) startDrag(event, () => setSelected(square)) }}
+                    data-own={(!blind && (placing !== null || piece.color === game.turn())) || undefined}
+                    onPointerDown={(event) => { if (!blind && (placing || piece.color === game.turn())) startDrag(event, () => setSelected(square), placing ? () => { setSetup({ ...placing, fen: erase(placing.fen, square) }); setSelected(null) } : undefined) }}
                   />
                 )}
                 {reviewed && last?.to === square && <span className="badge" style={{ background: labels[reviewed.label][2] }} title={labels[reviewed.label][1]}>{labels[reviewed.label][0]}</span>}
@@ -815,12 +849,16 @@ export default function App() {
           <button type="button" className="step" disabled={editing ? !history.length : !review!.ply} onClick={() => { if (editing) goTo(history.slice(0, -1)); else setReview({ ...review!, ply: review!.ply - 1 }) }}><Icon name="back" />Back</button>
           <button type="button" className="step" disabled={editing ? !nextMove : review!.ply >= review!.report.moves.length} onClick={() => { if (editing) goTo([...history, nextMove]); else setReview({ ...review!, ply: review!.ply + 1 }) }}>Next<Icon name="next" /></button>
         </>}
+        {freeing && !placing && <>
+          <button type="button" className="step" disabled={!free.at} onClick={() => stepFree(free.at - 1)}><Icon name="back" />Back</button>
+          <button type="button" className="step" disabled={free.at >= free.path.length} onClick={() => stepFree(free.at + 1)}>Next<Icon name="next" /></button>
+        </>}
         {editing && <>
           <button type="button" className="flip" aria-label="Delete move" title="Delete move" disabled={!history.length} onClick={deleteMove}><Icon name="trash" /></button>
           <button type="button" className="flip" aria-label="Undo change" title="Undo the last change to your repertoire (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
         </>}
         <span className="gap" />
-        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
+        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} disabled={placing !== null} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
         <button type="button" className="flip" aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => setMuted(toggleMuted())}><Icon name={muted ? 'muted' : 'sound'} /></button>
         <button type="button" className="flip" aria-label="Flip board" title="Flip board (F)" onClick={() => setFlipped(!flipped)}><Icon name="flip" /></button>
       </div>
@@ -830,7 +868,7 @@ export default function App() {
       <div className="panel">
       {tab === 'home' && (
         <Home key={fresh} books={books} onSelect={(color, book, path) => { openRepertoire(); const next = selectRepertoire(workspace, color, book); updateWorkspace(path ? { ...next, repertoires: { ...next.repertoires, [color]: { ...next.repertoires[color], history: path } } } : next) }}
-          repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setRepOpen(false) }} onCreate={() => { setTab('rep'); setRepOpen(false) }}
+          repertoires={repertoires} cards={cards} now={openedAt} daily={daily} limit={limit} savedAt={savedAt} onBackup={() => { setTab('rep'); setRepOpen(false) }} onBoard={openBoard} onCreate={() => { setTab('rep'); setRepOpen(false) }}
           onGames={() => setTab('games')}
           onPractice={(source) => { setPuzzle(null); setNote(''); setWanted(source); setTab('puzzle') }}
           onFix={(p) => { setWanted('own'); setFixing(p.fen); openPuzzle(p) }}
@@ -845,12 +883,12 @@ export default function App() {
       {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
       {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>Training</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: calc ? 'Full calculation' : 'Puzzles', model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : 'Starting position'))}</h2>
-        {tab !== 'games' && !choosing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
+        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: calc ? 'Full calculation' : 'Puzzles', model: 'Model game', review: 'Game review', games: 'Games and review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
+        {tab !== 'games' && !choosing && !placing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
       {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} />}
-      {engineOn && !training && !playing && !puzzle?.best && best && (
+      {engineOn && !placing && !training && !playing && !puzzle?.best && best && (
         <ol className="lines">
           {best.lines.map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
@@ -858,6 +896,13 @@ export default function App() {
           })}
         </ol>
       )}
+      {freeing && !placing && <MoveText path={free.path} at={free.at} black={free.fen.split(' ')[1] === 'b' ? 1 : 0} onOpen={(path) => stepFree(path.length)} />}
+      {freeing && <FreeBoard game={game} setup={placing} onSetup={(next) => { setSelected(null); setSetup(next) }}
+        onPlay={(from) => { setSetup(null); changeFree(newFree(from)) }}
+        onNew={async () => {
+          if ((free.path.length || free.fen !== newFree().fen) && await ask('Start a new game? The moves and position on this board will be lost.', ['New game', 'Cancel']) !== 'New game') return
+          changeFree(newFree())
+        }} />}
       {tab === 'games' && (
         <Games
           key={fresh} onTrack={() => void track()} onAccounts={() => { setMe(readMe(localStorage)); setFresh((n) => n + 1) }}

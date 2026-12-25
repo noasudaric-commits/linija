@@ -4,7 +4,7 @@ import type { PointerEvent } from 'react'
 let dropped = false
 export const wasDropped = () => dropped
 
-export function startDrag(event: PointerEvent<HTMLElement>, lift: () => void) {
+export function startDrag(event: PointerEvent<HTMLElement>, lift: () => void, out?: () => void) {
   if (event.button !== 0) return
   const piece = event.currentTarget
   const { clientX: x, clientY: y, pointerId } = event
@@ -32,6 +32,7 @@ export function startDrag(event: PointerEvent<HTMLElement>, lift: () => void) {
     stop()
     if (!moving) return
     const source = piece.closest('[data-square]')
+    if (!target) out?.()
     if (target && target !== source) {
       dropped = true
       target.click()

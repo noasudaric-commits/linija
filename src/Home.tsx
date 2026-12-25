@@ -24,7 +24,7 @@ type Side = 'w' | 'b'
 type Props = {
   repertoires: Record<Side, Repertoire>; cards: Cards; now: number; daily: Daily; limit: number; savedAt: number; onBackup: () => void; onFix: (puzzle: Puzzle) => void; onPractice: (source: string) => void
   onTrain: (side: Side, path: string[]) => void
-  onStart: () => void; onCreate: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
+  onStart: () => void; onCreate: () => void; onBoard: () => void; onGames: () => void; onLesson: () => void; onSelect: (side: Side, book: number, path?: string[]) => void
   books: Record<Side, Parked[]>
 }
 
@@ -55,7 +55,7 @@ function Ring({ part }: { part: number }) {
   )
 }
 
-export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onCreate, onGames, onLesson, onSelect }: Props) {
+export default function Home({ repertoires, cards, now, daily, limit, savedAt, onBackup, onFix, onPractice, books, onTrain, onStart, onCreate, onBoard, onGames, onLesson, onSelect }: Props) {
   const sides = (['w', 'b'] as const).map((side) => ({ side, ...progress(repertoires[side].variations, [], side, cards, now) }))
   const sum = (key: 'total' | 'learned' | 'due') => sides[0][key] + sides[1][key]
   const today = quota(sum('due'), daily, limit)
@@ -117,6 +117,10 @@ export default function Home({ repertoires, cards, now, daily, limit, savedAt, o
         {row('games', 'Where you leave your repertoire', deviations === null ? 'Load your games to find out' : 'Places in your games where you played something else', deviations ?? 'Load', onGames)}
         {row('lesson', 'Daily lesson', 'Your mistakes and puzzles from your openings', `${lesson?.done ?? 0} of ${lesson?.puzzles.length ?? lessonSize}`, onLesson)}
         {backupDue(Object.keys(cards).length, savedAt, now) && row('backup', 'Save a backup', savedAt ? `Last one: ${new Date(savedAt).toLocaleDateString('en-GB')}` : 'Your data is only in this browser', 'Export', onBackup)}
+      </section>
+      <section>
+        <h3>Free board</h3>
+        {row('board', 'Play both sides', 'Try ideas or set up your own position', 'Open', onBoard)}
       </section>
       {openingsBySide.length > 0 && (
         <section>
