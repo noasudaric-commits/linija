@@ -10,7 +10,8 @@ const known = new Map<string, Record<string, number>>()
 function Bar({ r }: { r: Result }) {
   return (
     <span className="wdl" title={`White ${percent(r.white, games(r))}%, draws ${percent(r.draws, games(r))}%, Black ${percent(r.black, games(r))}%`}>
-      {[r.white, r.draws, r.black].map((n, i) => <i key={i} style={{ width: `${(100 * n) / games(r)}%` }}>{i !== 1 && percent(n, games(r)) >= 27 && `${percent(n, games(r))}%`}</i>)}
+<b>{percent(r.white, games(r))}%</b><b>{percent(r.black, games(r))}%</b>
+      <span>{[r.white, r.draws, r.black].map((n, i) => <i key={i} style={{ width: `${(100 * n) / games(r)}%` }} />)}</span>
     </span>
   )
 }

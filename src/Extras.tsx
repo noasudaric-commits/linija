@@ -24,7 +24,7 @@ export function PlayerBar({ fen, color, me }: { fen: string; color: 'w' | 'b'; m
 export function Confetti() {
   return (
     <div className="confetti" aria-hidden="true">
-      {Array.from({ length: 36 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.07}s`, background: ['#81b64c', '#f0a020', '#2f7fd0', '#e8556d'][i % 4] }} />)}
+      {Array.from({ length: 36 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.07}s`, background: ['#6ea3ff', '#dfe7f2', '#2f6fd8', '#8fb8d8'][i % 4] }} />)}
     </div>
   )
 }
