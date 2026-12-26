@@ -1,8 +1,8 @@
-// Zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod.
-// Ako na ovom računalu postoji src/private-sounds (nije u javnom kodu), potezi i kraj partije zvuče tim snimkama.
+// Potezi i kraj partije sviraju iz src/sounds; te zvukove od nule računa tools/sounds.mjs.
+// Ostali zvukovi nastaju ovdje. Kratak udarac drva zamjenjuje datoteku dok se ne učita.
 let audio: AudioContext | undefined
 let output: GainNode
-/** Pojačanje svih zvukova; 1 vraća glasnoću prije 26. 12. 2026. Najglasnija snimka uz 1,2 ima vrh 0,95, pa više od toga izobličuje. */
+/** Pojačanje svih zvukova; 1 vraća glasnoću prije 26. 12. 2026. Najglasniji zvuk uz 1,2 ima vrh oko 0,8, pa ostaje malo rezerve do izobličenja. */
 const volume = 1.2
 let noise: AudioBuffer | undefined
 let muted = localStorage.getItem('linija:muted') === '1'
@@ -15,9 +15,9 @@ export function toggleMuted() {
 }
 
 type Clip = 'move' | 'capture' | 'castle' | 'check' | 'end'
-const files = import.meta.glob<string>('./private-sounds/*.wav', { eager: true, query: '?url', import: 'default' })
+const files = import.meta.glob<string>('./sounds/*.wav', { eager: true, query: '?url', import: 'default' })
 const clips: Partial<Record<Clip, AudioBuffer>> = {}
-// Dekodira se unaprijed, da prvi potez ne kasni; dok snimka nije spremna, čuje se ugrađeni zvuk.
+// Dekodira se unaprijed, da prvi potez ne kasni; dok zvuk nije spreman, čuje se ugrađeni zvuk.
 for (const [path, url] of Object.entries(files)) {
   const name = path.split('/').at(-1)!.replace('.wav', '') as Clip
   void fetch(url).then((r) => r.arrayBuffer()).then((data) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)).then((clip) => { clips[name] = clip }, () => { /* ostaje ugrađeni zvuk */ })
