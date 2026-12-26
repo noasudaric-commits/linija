@@ -61,7 +61,7 @@ import { Confetti, PlayerBar } from './Extras'
 import Home from './Home'
 import FreeBoard from './FreeBoard.tsx'
 import { erase, freeKey, newFree, place, readFree, shift, type Free, type Setup } from './free.ts'
-import { ask } from './dialog'
+import { ask, askPromotion } from './dialog'
 import './pieces.css'
 import './App.css'
 import './piecesets.css'
@@ -75,7 +75,6 @@ import { openings } from './openings'
 const slipsKey = 'linija:slips'
 const assistKey = 'linija:assist'
 const names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
-const promotions: Record<string, string> = { Queen: 'q', Rook: 'r', Bishop: 'b', Knight: 'n' }
 
 
 const pieces = {
@@ -754,9 +753,9 @@ export default function App() {
       let move = candidates[0]
 
       if (move.promotion) {
-        const choice = await ask('Promote to which piece?', Object.keys(promotions))
+        const choice = await askPromotion(square, move.color)
         const promotion = candidates.find(
-          (candidate) => candidate.promotion === promotions[choice ?? ''],
+          (candidate) => candidate.promotion === choice,
         )
         if (!promotion) return
         move = promotion

@@ -163,3 +163,10 @@ button, select, input, textarea, .file-button, .board, .board .square, .eval, .e
   .bubble { min-height: 48px; padding: 10px 12px; font-size: 15px; line-height: 21px; }
   .bubble::before { top: 17px; }
 }
+
+/* Izbor figure pri promociji, preko četiri polja ploče. */
+dialog.promotion { position: fixed; margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0; max-width: none; max-height: none; background: #f4ede1; box-shadow: 0 6px 28px #000a; overflow: visible; }
+dialog.promotion[open] { display: flex; }
+dialog.promotion::backdrop { background: #0005; }
+dialog.promotion button { position: relative; flex: 1; width: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; }
+dialog.promotion button:is(:hover, :focus-visible) { background: #d9b85a; }
