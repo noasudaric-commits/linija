@@ -1,5 +1,5 @@
 // Zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod.
-// Ako na ovom računalu postoji src/private-sounds (nije u javnom kodu), potezi zvuče tim snimkama.
+// Ako na ovom računalu postoji src/private-sounds (nije u javnom kodu), potezi i kraj partije zvuče tim snimkama.
 let audio: AudioContext | undefined
 let noise: AudioBuffer | undefined
 let muted = localStorage.getItem('linija:muted') === '1'
@@ -11,7 +11,7 @@ export function toggleMuted() {
   return muted
 }
 
-type Clip = 'move' | 'capture' | 'castle' | 'check'
+type Clip = 'move' | 'capture' | 'castle' | 'check' | 'end'
 const files = import.meta.glob<string>('./private-sounds/*.wav', { eager: true, query: '?url', import: 'default' })
 const clips: Partial<Record<Clip, AudioBuffer>> = {}
 // Dekodira se unaprijed, da prvi potez ne kasni; dok snimka nije spremna, čuje se ugrađeni zvuk.
@@ -20,7 +20,7 @@ for (const [path, url] of Object.entries(files)) {
   void fetch(url).then((r) => r.arrayBuffer()).then((data) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)).then((clip) => { clips[name] = clip }, () => { /* ostaje ugrađeni zvuk */ })
 }
 
-function play(name: Clip): boolean {
+function play(name: Clip, delay = 0): boolean {
   const clip = clips[name]
   if (!clip) return false
   const ctx = context()
@@ -30,7 +30,7 @@ function play(name: Clip): boolean {
   source.buffer = clip
   gain.gain.value = 0.9
   source.connect(gain).connect(ctx.destination)
-  source.start()
+  source.start(ctx.currentTime + delay)
   return true
 }
 
@@ -98,7 +98,7 @@ function tones(frequencies: number[], step: number, level = 0.12, delay = 0) {
 export const wrong = () => tones([233, 175], 0.11, 0.16)
 export const fanfare = () => tones([587, 880], 0.09)
 export const notify = () => tones([659], 0, 0.1)
-export const gameOver = (result: 'win' | 'loss' | 'draw') => tones(result === 'win' ? [523, 659, 784, 1047] : result === 'loss' ? [392, 330, 262] : [523, 523], 0.12, 0.12, 0.15)
+export const gameOver = (result: 'win' | 'loss' | 'draw') => play('end', 0.15) || tones(result === 'win' ? [523, 659, 784, 1047] : result === 'loss' ? [392, 330, 262] : [523, 523], 0.12, 0.12, 0.15)
 
 export function playMove(san: string) {
   if (san.includes('=')) tones([784], 0, 0.08, 0.06)
