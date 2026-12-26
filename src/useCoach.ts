@@ -10,7 +10,7 @@ import { mated } from './score.ts'
 const gameKey = 'linija:coach', settingsKey = 'linija:coach-set'
 /** `looks[i]` je ocjena pozicije nakon i poteza; `ok` je broj poteza nakon kojeg je igrač odlučio nastaviti unatoč pogrešci. */
 type Game = { side: Color; rating: number; path: string[]; looks: Look[]; help: number; ok: number; resigned?: boolean }
-export type Settings = { rating: number; adapt: boolean; stop: boolean; threats: boolean; suggest: boolean; bar: boolean; voice: boolean }
+export type Settings = { rating: number; adapt: boolean; stop: boolean; threats: boolean; suggest: boolean; bar: boolean; voice: boolean; /** Stockfishova procjena i linije tijekom partije. */ engine: boolean }
 
 const read = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null } }
 const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* vrijedi do osvježavanja */ } }
@@ -27,7 +27,7 @@ const look = async (fen: string, depth: number): Promise<Look> => {
 
 export function useCoach(active: boolean) {
   const [game, setGame] = useState(readGame)
-  const [settings, setSettings] = useState<Settings>(() => ({ rating: clampLevel(readBot(localStorage)), adapt: true, stop: true, threats: true, suggest: false, bar: false, voice: false, ...read<Partial<Settings>>(settingsKey) }))
+  const [settings, setSettings] = useState<Settings>(() => ({ rating: clampLevel(readBot(localStorage)), adapt: true, stop: true, threats: true, suggest: false, bar: false, voice: false, engine: false, ...read<Partial<Settings>>(settingsKey) }))
   const [choosing, setChoosing] = useState(false)
   const [found, setFound] = useState<{ key: string; threat: Threat | null } | null>(null)
   const [asked, setAsked] = useState({ key: '', step: 0 })
@@ -93,6 +93,8 @@ export function useCoach(active: boolean) {
     return () => { alive = false }
   }, [running, key, known]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Trener je završio svoje provjere, pa engine smije gledati poziciju bez čekanja u redu. */
+  const settled = running && known && !over && (held || (mine && (board.inCheck() || found?.key === key)))
   const threat = mine && !over && found?.key === key ? found.threat : null
   const steps = useMemo(() => (known && mine && !over ? hints(fen, looks[path.length], threat) : []), [known, mine, over, fen, looks, path, threat])
   const step = asked.key === key ? asked.step : 0
@@ -128,7 +130,7 @@ export function useCoach(active: boolean) {
   const myTurn = running && mine && !over
 
   return {
-    game, side, path, fen, rows, over, held, known, problem, said, now, hint, step, steps: steps.length, settings, next, myTurn,
+    game, side, path, fen, rows, over, held, known, settled, problem, said, now, hint, step, steps: steps.length, settings, next, myTurn,
     setup: !game || choosing,
     busy: running && !over && !held && (!known || !mine),
     mood: held || (row && weakLabels.includes(row.label) && !mine) ? 'worried' as const : over?.result === 'win' || (row && ['best', 'great', 'brilliant'].includes(row.label)) ? 'happy' as const : 'calm' as const,
@@ -145,7 +147,7 @@ export function useCoach(active: boolean) {
       setGame({ side: color, rating: settings.rating, path: [], looks: [], help: 0, ok: 0 }); setChoosing(false); setProblem(false)
     },
     choose: (open: boolean) => { if (open && next !== settings.rating) { const all = { ...settings, rating: next }; setSettings(all); write(settingsKey, all) } setChoosing(open) },
-    play: (san: string) => { if (myTurn) setGame((g) => g && { ...g, path: [...g.path, san] }) },
+    play: (san: string) => { if (myTurn) setGame((g) => g && { ...g, path: [...g.path, san], help: g.help + Number(settings.engine) }) },
     takeBack: () => back(1),
     undo: () => back(2),
     playOn: () => setGame((g) => g && { ...g, ok: g.path.length }),

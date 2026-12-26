@@ -23,13 +23,14 @@ const signs: Record<Label, ReactNode> = {
   blunder: [ask(7.700, 0.84), ask(16.400, 0.84)],
 }
 
-/** Točan potez u zadatku: zelena kvačica, isti oblik kao oznake u pregledu partije. */
-export function Correct({ className = '' }: { className?: string }) {
+/** Odgovor u zadatku: zelena kvačica ili crveni X, isti oblik kao oznake u pregledu partije. */
+export function Answer({ right, className = '' }: { right: boolean; className?: string }) {
+  const color = labels[right ? 'best' : 'blunder'][1]
   return (
-    <svg className={`mark ${className}`} viewBox="0 0 24 24" role="img" aria-label="Correct">
-      <circle cx="12" cy="12" r="11.500" fill={`color-mix(in srgb, ${labels.best[1]} 80%, #000)`} />
-      <circle cx="12" cy="11.600" r="11.100" fill={labels.best[1]} />
-      <g className="sign" transform="translate(0 -.4)">{line('M6.300 12.500l4 4.100 7.400-9', 3.600)}</g>
+    <svg className={`mark ${className}`} viewBox="0 0 24 24" role="img" aria-label={right ? 'Correct' : 'Wrong'}>
+      <circle cx="12" cy="12" r="11.500" fill={`color-mix(in srgb, ${color} 80%, #000)`} />
+      <circle cx="12" cy="11.600" r="11.100" fill={color} />
+      <g className="sign" transform="translate(0 -.4)">{right ? line('M6.300 12.500l4 4.100 7.400-9', 3.600) : line('M7.500 7.500l9 9M16.500 7.500l-9 9', 3.600)}</g>
     </svg>
   )
 }

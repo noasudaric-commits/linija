@@ -32,7 +32,7 @@ export function Pip({ mood }: { mood: 'calm' | 'happy' | 'worried' }) {
 }
 
 const options: [Exclude<keyof Settings, 'rating' | 'adapt'>, string][] = [
-  ['stop', 'Stop me when I make a mistake'], ['threats', 'Threat arrows (red)'], ['suggest', 'Suggestion arrows (blue)'], ['bar', 'Evaluation bar'], ['voice', 'Read aloud'],
+  ['stop', 'Stop me when I make a mistake'], ['threats', 'Threat arrows (red)'], ['suggest', 'Suggestion arrows (blue)'], ['bar', 'Evaluation bar'], ['engine', 'Engine: evaluation and best moves'], ['voice', 'Read aloud'],
 ]
 
 function Options({ coach }: { coach: Coach }) {
@@ -89,7 +89,7 @@ export default function CoachPanel({ coach, fen, onPeek, onReview }: Props) {
         <button type="button" onClick={async () => { if (await ask('Resign this game?', ['Resign', 'Cancel']) === 'Resign') coach.resign() }}>Resign</button>
       </div>}
       {over && <>
-        {coach.rows.length > 1 && <dl className="facts"><div><dt>Accuracy</dt><dd>{played.accuracy.toFixed(0)}%</dd></div><div><dt>Best moves</dt><dd>{(played.counts.best ?? 0) + (played.counts.great ?? 0) + (played.counts.brilliant ?? 0)}</dd></div><div><dt>Hints and undos</dt><dd>{game!.help}</dd></div></dl>}
+        {coach.rows.length > 1 && <dl className="facts"><div><dt>Accuracy</dt><dd>{played.accuracy.toFixed(0)}%</dd></div><div><dt>Best moves</dt><dd>{(played.counts.best ?? 0) + (played.counts.great ?? 0) + (played.counts.brilliant ?? 0)}</dd></div><div><dt>Help used</dt><dd>{game!.help}</dd></div></dl>}
         {settings.adapt && <p>{coach.next > game!.rating ? `Next time I will play a little stronger, about ${coach.next}.` : coach.next < game!.rating ? `Next time I will go easier on you, about ${coach.next}.` : `I will stay at about ${coach.next} for the next game.`}</p>}
         <div className="move-toolbar">
           <button type="button" className="primary" onClick={() => coach.choose(true)}>New game</button>

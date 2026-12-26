@@ -31,7 +31,7 @@ import { nextScore, readScore, scoreKey } from './puzzles'
 import { after, type Peek } from './peek.ts'
 import LineMoves from './LineMoves.tsx'
 import { moveText } from './lines.ts'
-import Badge, { Correct } from './Badge.tsx'
+import Badge, { Answer } from './Badge.tsx'
 import ScorePill from './ScorePill.tsx'
 import { showScore } from './score.ts'
 import type { Model } from './models.ts'
@@ -129,6 +129,12 @@ export default function App() {
   const [tracking, setTracking] = useState('')
   const [fresh, setFresh] = useState(0)
   const [peek, setPeek] = useState<Peek | null>(null)
+  const [missed, setMissed] = useState<{ fen: string; san: string; to: string } | null>(null)
+  useEffect(() => {
+    if (!missed) return
+    const timer = setTimeout(() => setMissed(null), 900)
+    return () => clearTimeout(timer)
+  }, [missed])
   const [model, setModel] = useState<Model | null>(null)
   const shownPreview = tab === 'games' ? preview : null
   const [sub, setSub] = useState('moves')
@@ -208,18 +214,22 @@ export default function App() {
   const trail = puzzle?.best && puzzle.trail && solution !== puzzle.fen ? puzzle.trail.slice(-still || Infinity) : []
   // Pregled vrijedi samo za poziciju na kojoj je otvoren; čim se ona promijeni, nestaje.
   if (peek && peek.on !== fen) setPeek(null)
-  const peeking = peek && peek.on === fen ? after(peek.from, peek.line) : undefined
+  /** Pogrešan potez u zadatku kratko stoji na ploči s oznakom X, a zatim se figura vrati. */
+  const missing = missed && tab === 'puzzle' && missed.fen === fen ? missed : undefined
+  const peeking = missing ? after(fen, [missing.san]) : peek && peek.on === fen ? after(peek.from, peek.line) : undefined
   const view = peeking ?? (trail.length ? new Chess(trail[0].fen) : game)
   const blind = trail.length > 0 || peeking !== undefined
   const last = peeking ? peeking.history({ verbose: true }).at(-1) : blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
   const reviewed = tab === 'review' && review && !review.extra?.length && !peeking ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
   /** Polje točnog poteza u zadatku, dok protivnik ne odgovori ili dok ne otvoriš sljedeći. */
-  const solved = tab === 'puzzle' && puzzle && !puzzle.best && !peeking ? puzzle.last?.slice(2, 4) : undefined
+  const solved = tab === 'puzzle' && puzzle && !puzzle.best && !peeking ? puzzle.last?.slice(2, 4) : missing?.to
   const rival = coaching ? `${coachName} (about ${coach.game?.rating ?? coach.settings.rating})` : undefined
   /** Izrada bez pomoći prikazuje pet najboljih linija, i kad je analiza ispod ploče isključena. */
   const alone = editing && !assisted && sub === 'moves'
   const five = alone && evaluation?.fen === fen ? evaluation : undefined
-  const best = engineOn && !placing && evaluation?.fen === fen ? evaluation : undefined
+  const helping = coaching && !coach.setup && coach.settings.engine
+  const showEngine = coaching ? helping : engineOn
+  const best = showEngine && !placing && evaluation?.fen === fen ? evaluation : undefined
   const whiteCp = best ? (game.turn() === 'w' ? best.cp : -best.cp) : 0
   const nextMoves = Object.keys(continuations(variations, history))
   // Nakon koraka natrag „Next” vraća istu granu, a ne uvijek prvu.
@@ -429,11 +439,11 @@ export default function App() {
   }, [placement]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!(engineOn || alone) || placing || training || playing || coaching || new Chess(fen).isGameOver()) return
+    if (!(coaching ? helping && coach.settled : engineOn || alone) || placing || training || playing || new Chess(fen).isGameOver()) return
     const show = (e: Evaluation) => setEvaluation({ ...e, fen })
     analyse(fen, 18, alone ? 5 : 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
     return stopLive
-  }, [engineOn, alone, fen, training, playing, coaching, placing])
+  }, [engineOn, alone, fen, training, playing, coaching, helping, coach.settled, placing])
 
   useEffect(() => {
     if (!opponentTurn) return
@@ -781,6 +791,7 @@ export default function App() {
         }
         if (!right) {
           wrong()
+          setMissed({ fen, san: move.san, to: move.to })
           scorePuzzle(false)
           setNote('Not that one. Try again.')
           return
@@ -908,10 +919,10 @@ export default function App() {
       </details>
       </header>
       <div className="stage">
-      {coaching && !coach.setup && coach.settings.bar && (
+      {coaching && !coach.setup && coach.settings.bar && !helping && (
         <div className="eval"><span style={{ width: `${50 + Math.max(-50, Math.min(50, (coach.white ?? 0) / 12))}%` }} /><b>{coach.white === undefined ? 'calculating…' : showScore(coach.white)}</b></div>
       )}
-      {engineOn && !placing && !training && !playing && !coaching && !puzzle?.best && (
+      {showEngine && !placing && !training && !playing && !puzzle?.best && (
         <div className="eval">
           <span style={{ width: `${50 + Math.max(-50, Math.min(50, whiteCp / 12))}%` }} />
           <b>{best ? `${showScore(whiteCp)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
@@ -936,7 +947,7 @@ export default function App() {
           ...(shownPreview ? [...shownPreview.expected.map((san) => ({ san, color: '#1f66e5' })), { san: shownPreview.played, color: '#c5281c' }].flatMap(({ san, color }) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color }))) : []),
           ...(puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...(training && slip ? hint === slip.fen ? [slip.bestSan] : [] : training && (teach || hint === `${activeSide} ${drillPath.join(' ')}`) ? Object.keys(drillNode) : editing && !puzzle ? nextMoves : []).flatMap((san) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color: '#1f66e5' }))),
-          ...(best && !training && !playing && !coaching && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
+          ...(best && !training && !playing && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
         ]} />
         {ranks.flatMap((rank, row) =>
           Array.from(files, (file, col) => {
@@ -966,7 +977,7 @@ export default function App() {
                 )}
                 {reviewed && last?.to === square && <Badge key={review!.ply} label={reviewed.label} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
                 {coaching && !coach.setup && !peeking && coach.badge?.square === square && <Badge key={coach.badge.ply} label={coach.badge.label} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
-                {solved === square && <Correct key={fen} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
+                {solved === square && <Answer right={!missing} key={fen + (missing?.san ?? '')} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
                 {isLegal && !blind && <span className="move-dot" aria-hidden="true" />}
                 {row === 7 && <small className="file-label">{files[col]}</small>}
                 {col === 0 && <small className="rank-label">{rank}</small>}
@@ -991,7 +1002,7 @@ export default function App() {
           <button type="button" className="flip" aria-label="Undo change" title="Undo the last change to your repertoire (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
         </>}
         <span className="gap" />
-        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} disabled={placing !== null || coaching} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
+        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={showEngine} disabled={placing !== null || (coaching && coach.setup)} onClick={() => { if (coaching) coach.change({ engine: !coach.settings.engine }); else setEngineOn(!engineOn) }}><Icon name="chip" /></button>
         <button type="button" className="flip" aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => setMuted(toggleMuted())}><Icon name={muted ? 'muted' : 'sound'} /></button>
         <button type="button" className="flip" aria-label="Flip board" title="Flip board (F)" onClick={() => setFlipped(!flipped)}><Icon name="flip" /></button>
       </div>
@@ -1024,11 +1035,11 @@ export default function App() {
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
       {(training || playing || editing || (coaching && !coach.setup) || tab === 'model') && <MoveText path={coaching ? coach.path : tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} marks={editing || training ? repertoires[activeSide].marks : undefined} notes={editing ? repertoires[activeSide].notes : undefined} />}
-      {engineOn && !alone && !placing && !training && !playing && !coaching && !puzzle?.best && best && (
+      {showEngine && !alone && !placing && !training && !playing && !puzzle?.best && best && (
         <ol className="lines">
           {best.lines.slice(0, 3).map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
-            return <li key={line.pv[0]}><ScorePill cp={cp} /><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={playLine} /></li>
+            return <li key={line.pv[0]}><ScorePill cp={cp} /><LineMoves on={fen} from={fen} line={toSan(fen, line.pv)} onPeek={setPeek} onPlay={coaching ? (moves) => { if (moves.length === 1) coach.play(moves[0]) } : playLine} /></li>
           })}
         </ol>
       )}

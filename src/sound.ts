@@ -1,6 +1,9 @@
 // Zvukovi nastaju ovdje: kratak udarac drva za poteze i mekani tonovi za ishod.
 // Ako na ovom računalu postoji src/private-sounds (nije u javnom kodu), potezi i kraj partije zvuče tim snimkama.
 let audio: AudioContext | undefined
+let output: GainNode
+/** Pojačanje svih zvukova; 1 vraća glasnoću prije 26. 12. 2026. Najglasnija snimka uz 1,2 ima vrh 0,95, pa više od toga izobličuje. */
+const volume = 1.2
 let noise: AudioBuffer | undefined
 let muted = localStorage.getItem('linija:muted') === '1'
 
@@ -29,7 +32,7 @@ function play(name: Clip, delay = 0): boolean {
   const gain = ctx.createGain()
   source.buffer = clip
   gain.gain.value = 0.9
-  source.connect(gain).connect(ctx.destination)
+  source.connect(gain).connect(output)
   source.start(ctx.currentTime + delay)
   return true
 }
@@ -37,7 +40,12 @@ function play(name: Clip, delay = 0): boolean {
 function context() {
   // Preglednik dopušta zvuk tek nakon prvog klika ili tipke.
   if (muted || navigator.userActivation?.hasBeenActive === false) return
-  audio ??= new AudioContext()
+  if (!audio) {
+    audio = new AudioContext()
+    output = audio.createGain()
+    output.gain.value = volume
+    output.connect(audio.destination)
+  }
   void audio.resume()
   return audio
 }
@@ -48,7 +56,7 @@ function fade(ctx: AudioContext, at: number, level: number, length: number) {
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(level, at + 0.002)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
-  gain.connect(ctx.destination)
+  gain.connect(output)
   return gain
 }
 
