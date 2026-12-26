@@ -10,9 +10,10 @@ export const readBot = (storage: Pick<Storage, 'getItem'>) => { const saved = Nu
 /** S Lichess računom bot otvaranje igra kao ljudi te jačine. */
 const players: Record<number, string[]> = { 800: ['0'], 1200: ['1200'], 1600: ['1600'], 2000: ['2000'], 2400: ['2200', '2500'] }
 /** Ispod 1320 Stockfish nema svoju ljestvicu, pa slabiji bot među boljim potezima bira s više slučaja. */
-const weak: Record<number, { depth: number; lines: number; heat: number; random: number }> = {
-  800: { depth: 4, lines: 24, heat: 260, random: 0.18 },
-  1200: { depth: 5, lines: 20, heat: 180, random: 0.1 },
+export function weakness(rating: number) {
+  if (rating >= 1320) return undefined
+  const t = (rating - 800) / 400
+  return { depth: t < 1 ? 4 : 5, lines: Math.round(24 - 4 * t), heat: 260 - 80 * t, random: 0.18 - 0.08 * t }
 }
 
 const cache = new Map<string, Stats>()
@@ -36,11 +37,13 @@ export function pickWeak(lines: { cp: number; pv: string[] }[], heat: number, ra
 
 export async function botMove(fen: string, rating: number, token: string): Promise<string> {
   const game = new Chess(fen)
-  if (token && players[rating] && game.moveNumber() <= 10) {
-    const san = await fromGames(fen, { ratings: players[rating], speeds: ['blitz', 'rapid'] }, token).catch(() => null)
+  // Trener igra i između ovih jačina, pa se uzima najbliža.
+  const near = Object.keys(players).map(Number).reduce((a, b) => (Math.abs(b - rating) < Math.abs(a - rating) ? b : a))
+  if (token && Math.abs(near - rating) <= 400 && game.moveNumber() <= 10) {
+    const san = await fromGames(fen, { ratings: players[near], speeds: ['blitz', 'rapid'] }, token).catch(() => null)
     if (san) return san
   }
-  const soft = weak[rating]
+  const soft = weakness(rating)
   if (soft && Math.random() < soft.random) { const all = game.moves(); return all[Math.floor(Math.random() * all.length)] }
   const best = soft
     ? pickWeak((await analyse(fen, soft.depth, soft.lines)).lines, soft.heat, Math.random())

@@ -446,25 +446,27 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
   .row-head button { min-height: 44px; }
 }
 @media (min-width: 700px) {
-  .chess-page { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(340px, 46%); height: 100dvh; }
-  .top { flex-direction: column; align-items: stretch; gap: 4px; padding: 16px 8px 10px; }
-  h1 { flex: none; padding: 0 0 14px; font-size: 13px; text-align: center; }
-  .tabs { position: static; display: grid; grid-template-columns: 1fr; gap: 2px; margin-bottom: auto; border: 0; }
-  :is(.tabs > button, .tabs summary) { flex-direction: row; justify-content: center; gap: 12px; height: 40px; padding: 0 10px; border-radius: 6px; font-size: 0; }
-  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { background: var(--side-on); box-shadow: none; }
-  .account, .settings > summary { justify-content: center; min-height: 40px; font-size: 0; }
+  .chess-page { display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(340px, 46%); height: 100dvh; }
+  .top { flex-direction: column; align-items: stretch; gap: 4px; min-height: 0; padding: 16px 6px 10px; border-right: 1px solid var(--line); background: var(--ground); }
+  h1 { flex: none; padding: 0 0 20px; font-size: 15px; text-align: center; }
+  .tabs { position: static; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: auto; border: 0; background: none; }
+  .tabs .more { display: none; }
+  :is(.tabs > button, .tabs summary), .account, .settings > summary { flex-direction: column; justify-content: center; gap: 3px; height: 52px; min-height: 0; padding: 0 2px; border-radius: 8px; font-size: 11px; line-height: 14px; text-align: center; }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { background: var(--sheet); box-shadow: none; color: var(--ink); }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) .icon { color: var(--go); }
+  :is(.tabs > button, .account, .settings > summary):hover:enabled, .tabs summary:hover, .settings > summary:hover { background: var(--sheet); color: var(--ink); }
+  .flyout summary .icon + .icon { display: none; }
+  .account { display: flex; }
+  .account span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .settings > div { right: auto; left: 0; top: auto; bottom: calc(100% + 4px); }
   .flyout > div { left: calc(100% + 12px); top: -8px; width: 290px; }
-  .stage { align-self: start; justify-self: center; padding-top: max(14px, 50dvh - 410px); width: min(100% - 32px, 100dvh - 168px, 800px); }
+  .stage { align-self: start; justify-self: center; padding-top: max(14px, 50dvh - 430px); width: min(100% - 48px, 100dvh - 140px, 820px); }
   .panel { height: 100dvh; overflow: auto; }
 }
 @media (min-width: 1100px) {
-  .chess-page { grid-template-columns: 208px minmax(0, 1fr) clamp(460px, 37vw, 620px); }
+  .chess-page { grid-template-columns: 76px minmax(0, 1fr) clamp(460px, 37vw, 620px); }
+  .chess-page:is([data-view='home'], [data-view='train']) { grid-template-columns: 76px minmax(0, 1fr) 460px; }
   .panel { --pad: 32px; }
-  .flyout summary .icon + .icon { display: block; width: 16px; margin-left: auto; opacity: .7; }
-  h1 { padding: 0 10px 18px; font-size: 24px; line-height: 28px; text-align: left; }
-  :is(.tabs > button, .tabs summary) { justify-content: flex-start; font-size: 15px; }
-  .account, .settings > summary { justify-content: flex-start; font-size: 15px; }
 }
 
 /* Linije repertoara, bilješke uz potez i izrada bez pomoći */
@@ -537,4 +539,84 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
   .panel .assist button { min-height: 36px; }
   .assist small { display: none; }
   .annotate textarea { font-size: 16px; }
+}
+
+/* Početni zaslon: ploča s prvom pozicijom koja čeka, jedan gumb i kratki popisi. */
+:is([data-view='home'], [data-view='train']) .panel { --sheet: var(--ground); }
+.context { display: flex; align-items: center; gap: 8px; min-height: 36px; padding-bottom: 8px; white-space: nowrap; overflow: hidden; }
+.context .turn { margin: 0; }
+.context > span:last-child { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+[data-view='home'] .board { cursor: pointer; }
+.home { padding: 40px var(--pad) 32px; }
+.home h2 { font-size: 34px; line-height: 40px; letter-spacing: -.02em; }
+.home section { margin-top: 24px; }
+.home h3 { font-size: 13px; line-height: 16px; color: var(--muted); }
+.home h4 { margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
+.start { display: grid; gap: 8px; margin-top: 20px; }
+.start .primary { min-height: 52px; font-size: 16px; }
+.start p { text-align: center; font-size: 12px; line-height: 16px; color: var(--muted); }
+.section-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.section-head h3 { padding: 0; }
+.section-head button { min-height: 32px; margin-right: -8px; padding: 0 8px; font-size: 13px; }
+.opening-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 72px 28px; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-variant-numeric: tabular-nums; }
+.opening-row:hover:enabled, .opening-row:active:enabled { background: var(--hover); }
+.opening-row b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.opening-row em { font-style: normal; font-weight: 600; text-align: right; }
+.opening-row .turn, .home .row .turn { width: 10px; height: 10px; margin: 0; }
+.meter { display: block; }
+.home .row { width: 100%; min-height: 48px; margin: 0; padding: 4px 0; }
+.home .row > span:last-child { color: var(--muted); }
+.home .also .row { min-height: 40px; }
+.home .also h3 { padding-bottom: 8px; }
+.home .last { margin-inline: 0; padding: 14px; border-radius: 8px; }
+
+/* Trening: prvo zadatak, brojači i postavke sitnije. */
+.task { font-size: 18px; line-height: 26px; }
+[data-view='train'] .facts { padding-block: 10px; border-block: 1px solid var(--line); }
+[data-view='train'] .facts dd { font-size: 18px; line-height: 24px; }
+.session summary { min-height: 36px; line-height: 36px; font-weight: 500; color: var(--muted); }
+.session > * + * { margin-top: 10px; }
+
+/* Traka prati temu, pa vrijedi i u svijetloj. */
+.top { background: var(--ground); color: var(--ink); }
+.tabs { background: var(--ground); border-color: var(--line); }
+:is(.tabs > button, .tabs summary), .account, .settings > summary { color: var(--muted); }
+:is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { color: var(--ink); }
+:is(.tabs > button, .tabs summary):hover, .account:hover:enabled, .settings > summary:hover { background: var(--hover); color: var(--ink); }
+@media (min-width: 700px) { .tabs { background: none; } }
+@media (min-width: 700px) and (max-width: 1099px) {
+  .chess-page:is([data-view='home'], [data-view='train']) { grid-template-columns: 76px minmax(0, 1fr) 340px; }
+}
+
+@media (max-width: 699px) {
+  .account span, .settings > summary span { display: none; }
+  .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .tabs > .wide { display: none; }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { box-shadow: none; }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) .icon { color: var(--go); }
+
+  /* Naslov, ploča, gumb, popisi: ploča stoji između dijelova bočne plohe. */
+  .chess-page[data-view='home'] { display: flex; flex-direction: column; background: var(--ground); }
+  [data-view='home'] .panel, [data-view='home'] .home { display: contents; }
+  [data-view='home'] .tracking { order: 1; }
+  [data-view='home'] .home > header { order: 2; padding: 4px 16px 12px; }
+  [data-view='home'] .stage { order: 3; }
+  [data-view='home'] .board-card { display: flex; flex-direction: column; }
+  [data-view='home'] .context { order: 1; min-height: 0; padding: 10px 16px 0; font-size: 13px; }
+  [data-view='home'] .board-bar { display: none; }
+  [data-view='home'] .home > * { order: 4; margin-inline: 16px; }
+  [data-view='home'] .home > header { order: 2; margin: 0; }
+  [data-view='home'] .home > .guide { margin-top: 16px; }
+  [data-view='home'] .home > :last-child { margin-bottom: 24px; }
+  [data-view='home'] .start { margin-top: 12px; }
+  .home h2 { font-size: 26px; line-height: 32px; }
+  .opening-row, .home .also .row { min-height: 44px; }
+  .section-head button { min-height: 44px; }
+  .session summary { min-height: 44px; line-height: 44px; }
+
+  /* U treningu ploča ide od ruba do ruba, a gumbi su pod njom. */
+  [data-view='train'][data-compact] .board-card { flex-direction: column; }
+  [data-view='train'][data-compact] .board { width: min(100vw, 52dvh); align-self: center; }
+  [data-view='train'][data-compact] .board-bar { flex: none; flex-direction: row; justify-content: flex-end; padding: 0 8px; }
+  [data-view='train'][data-compact] .board-bar > * { flex: none; width: 44px; max-width: none; height: 44px; }
 }

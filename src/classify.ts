@@ -4,11 +4,11 @@ export type Kind = 'missedMate' | 'allowedMate' | 'hanging' | 'missedFork' | 'mi
 /** Ocjena iz perspektive strane na potezu i Stockfishova glavna linija. */
 export type Eval = { cp: number; best: string; pv?: string[] }
 
-const worth: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
+export const worth: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 const other = (color: Color): Color => (color === 'w' ? 'b' : 'w')
 
 /** Odigrava liniju dok je ispravna; Stockfish je zna prekinuti. */
-function follow(fen: string, pv: string[]): Move[] {
+export function follow(fen: string, pv: string[]): Move[] {
   const game = new Chess(fen)
   const moves: Move[] = []
   for (const uci of pv.slice(0, 8)) {
@@ -18,7 +18,7 @@ function follow(fen: string, pv: string[]): Move[] {
 }
 
 /** Materijalni dobitak strane koja započinje liniju. Zadnje uzimanje broji se samo ako se figura ne može vratiti. */
-function gain(moves: Move[]): number {
+export function gain(moves: Move[]): number {
   const end = moves.at(-1)
   const open = moves.length % 2 && moves.length > 1 && end?.captured && new Chess(end.after).moves({ verbose: true }).some((m) => m.to === end.to)
   const line = open ? moves.slice(0, -1) : moves
@@ -48,7 +48,7 @@ function behind(game: Chess, from: Square, over: Square) {
 }
 
 /** Taktika u najboljoj liniji; vrijedi samo ako ta linija doista osvaja materijal. */
-function tactic(fen: string, moves: Move[]): Kind | null {
+export function tactic(fen: string, moves: Move[]): Kind | null {
   const [first, , second] = moves
   if (!first || gain(moves) < 2) return null
   const game = new Chess(fen)

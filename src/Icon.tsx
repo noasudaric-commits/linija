@@ -17,9 +17,11 @@ const paths = {
   games: 'M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500M12 8v4.500l3 2',
   lesson: 'M4 5h7v14H4zM13 5h7v14h-7z',
   more: 'M9 6l6 6-6 6',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
   undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
   gear: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4',
+  coach: 'M12 3a4 4 0 0 0-2.500 7.100L8 17h8l-1.500-6.900A4 4 0 0 0 12 3zM6 21v-2h12v2z',
   chip: 'M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4',
 }
 

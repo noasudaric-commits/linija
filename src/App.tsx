@@ -12,7 +12,7 @@ import { analyse, stopLive, type Evaluation } from './engine'
 import { justPressed, startDrag, wasDropped } from './drag'
 import { glide } from './glide.ts'
 import { followMotion, type Motion } from './motion.ts'
-import { addLines, pickReply } from './train'
+import { addLines, nextDue, pickReply } from './train'
 import Guide from './Guide.tsx'
 import FromGames from './FromGames.tsx'
 import { levelKey, nextLesson, readLevel, starterOf, type Level } from './guide.ts'
@@ -22,12 +22,16 @@ import { lastKey } from './last.ts'
 import { isReviewing, reviewMine, stopReview } from './review'
 import { readRetries, retryKey, schedule } from './personal'
 import { lessonKey } from './lesson'
+import CoachPanel, { coachName } from './CoachPanel.tsx'
+import Flyout from './Flyout.tsx'
+import { useCoach } from './useCoach.ts'
 import PuzzlePanel, { PuzzleMenu } from './PuzzlePanel'
 import { isSource, modeName, type Mode } from './modes.ts'
 import { nextScore, readScore, scoreKey } from './puzzles'
 import { after, type Peek } from './peek.ts'
 import LineMoves from './LineMoves.tsx'
-import Badge from './Badge.tsx'
+import { moveText } from './lines.ts'
+import Badge, { Correct } from './Badge.tsx'
 import ScorePill from './ScorePill.tsx'
 import { showScore } from './score.ts'
 import type { Model } from './models.ts'
@@ -62,6 +66,8 @@ import './pieces.css'
 import './App.css'
 import './piecesets.css'
 import './linija.css'
+import './orah.css'
+import Logo from './Logo.tsx'
 import { readToken } from './account'
 import type { GameReport } from './games.ts'
 import { openings } from './openings'
@@ -95,13 +101,18 @@ export default function App() {
   const [{ workspace, canSave }, setWorkspace] = useState(loadWorkspace)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'failed'>('idle')
   const [selected, setSelected] = useState<Square | null>(null)
-  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'board' | 'home'>(() => ({ '#repertoire': 'rep', '#games': 'games', '#puzzles': 'puzzle', '#training': 'train', '#play': 'play', '#board': 'board', '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
-  const [look, setLook] = useState<{ set: string; board: string; theme?: string; motion?: Motion }>(() => {
-    try { return JSON.parse(localStorage.getItem('linija:look') ?? '') } catch { return { set: 'linija', board: 'gray' } }
+  const [tab, setTab] = useState<'rep' | 'games' | 'puzzle' | 'model' | 'review' | 'train' | 'play' | 'coach' | 'board' | 'home'>(() => ({ '#repertoire': 'rep', '#games': 'games', '#puzzles': 'puzzle', '#training': 'train', '#play': 'play', '#coach': 'coach', '#board': 'board', '#repertoar': 'rep', '#partije': 'games', '#puzzle': 'puzzle' } as const)[location.hash] ?? 'home')
+  const [look, setLook] = useState<{ set: string; board: string; theme?: string; motion?: Motion; v?: number }>(() => {
+    const fresh = { set: 'classic', board: 'walnut' }
+    try {
+      const saved = JSON.parse(localStorage.getItem('linija:look') ?? '')
+      // Tko ima još stari zadani izgled, dobiva novi; vlastiti izbor ostaje.
+      return saved.set === 'linija' && saved.board === 'gray' && !saved.v ? { ...saved, ...fresh } : saved
+    } catch { return fresh }
   })
   function changeLook(next: typeof look) {
-    setLook(next)
-    try { localStorage.setItem('linija:look', JSON.stringify(next)) } catch { /* izgled vrijedi do osvježavanja */ }
+    setLook({ ...next, v: 2 })
+    try { localStorage.setItem('linija:look', JSON.stringify({ ...next, v: 2 })) } catch { /* izgled vrijedi do osvježavanja */ }
   }
   useEffect(() => { document.documentElement.dataset.theme = look.theme ?? 'dark' }, [look.theme])
   useLayoutEffect(() => followMotion(look.motion ?? 'auto'), [look.motion])
@@ -142,7 +153,7 @@ export default function App() {
   const [daily, setDaily] = useState(() => readDaily(localStorage, new Date()))
   const [savedAt, setSavedAt] = useState(() => Number(localStorage.getItem(backupKey)) || 0)
   const [limit, setLimit] = useState(() => readLimit(localStorage))
-  const [drill, setDrill] = useState<{ side: RepertoireSide; path: string[]; /** Vježba se samo ova linija. */ only?: string[] }>({ side: 'w', path: [] })
+  const [drill, setDrill] = useState<{ side: RepertoireSide; path: string[]; /** Vježba se samo ova linija. */ only?: string[]; /** Dnevni pregled: nakon jedne boje slijedi druga. */ all?: boolean }>({ side: 'w', path: [] })
   const [start, setStart] = useState<string[]>([])
   const [cards, setCards] = useState<Cards>(() => readCards(localStorage))
   const [openedAt] = useState(() => Date.now())
@@ -159,12 +170,19 @@ export default function App() {
   const { history, variations } = repertoires[activeSide]
   const filled = useMemo(() => [...books.w, ...books.b].filter((b) => Object.keys(b.repertoire.variations).length), [books])
   const [flipped, setFlipped] = useState(false)
+  const coaching = tab === 'coach'
+  const coach = useCoach(coaching)
   const [puzzleId, setPuzzleId] = useState('')
   const [solution, setSolution] = useState('')
   const [puzzleStart, setPuzzleStart] = useState<Puzzle | null>(null)
   const [puzzleFailed, setPuzzleFailed] = useState(false)
   const [score, setScore] = useState(() => readScore(localStorage))
-  const base = review && tab === 'review' ? review.report.color : model && tab === 'model' ? model.side : tab === 'board' ? 'w' : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
+  // Početni zaslon pokazuje prvu poziciju koja čeka, u boji s više posla.
+  const dueNow = (color: RepertoireSide) => dueCount(repertoires[color].variations, [], color, cards, openedAt)
+  const homeSide: RepertoireSide = dueNow('b') > dueNow('w') ? 'b' : 'w'
+  const reviewLeft = quota(dueNow('w') + dueNow('b'), daily, limit)
+  const homePath = tab === 'home' && reviewLeft ? nextDue(repertoires[homeSide].variations, homeSide, cards, openedAt) : null
+  const base = tab === 'home' ? (homePath ? homeSide : 'w') : review && tab === 'review' ? review.report.color : model && tab === 'model' ? model.side : tab === 'board' ? 'w' : coaching ? coach.side : puzzle ? puzzle.me ?? (puzzle.fen.split(' ')[1] as RepertoireSide) : shownPreview?.color ?? activeSide
   const side: RepertoireSide = flipped ? (base === 'w' ? 'b' : 'w') : base
   const files = side === 'w' ? 'abcdefgh' : 'hgfedcba'
   const ranks = side === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]
@@ -178,7 +196,7 @@ export default function App() {
   const playing = tab === 'play'
   const drillPath = drill.side === activeSide && (playing || hasPath(variations, drill.path)) ? drill.path : []
   const drillNode = playing ? {} : continuations(variations, drillPath)
-  if (!puzzle && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? [...review.report.moves.slice(0, review.ply), ...review.extra ?? []] : tab === 'model' && model ? model.moves.slice(0, model.ply) : training || playing ? drillPath : shownPreview?.path ?? (editing ? history : [])) game.move(san)
+  if (!puzzle && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? [...review.report.moves.slice(0, review.ply), ...review.extra ?? []] : tab === 'model' && model ? model.moves.slice(0, model.ply) : coaching ? coach.path : training || playing ? drillPath : homePath ?? shownPreview?.path ?? (editing ? history : [])) game.move(san)
   if (training && slip) game.move(slip.san)
   // U gotovom otvaranju potez koji još nikad nisi vidio prvo se pokaže, a pita se tek u sljedećem krugu.
   const starter = training ? starterOf(activeSide, books[activeSide][0].name) : undefined
@@ -195,6 +213,9 @@ export default function App() {
   const blind = trail.length > 0 || peeking !== undefined
   const last = peeking ? peeking.history({ verbose: true }).at(-1) : blind ? undefined : puzzle ? (puzzle.last ? { from: puzzle.last.slice(0, 2), to: puzzle.last.slice(2, 4), san: '' } : undefined) : game.history({ verbose: true }).at(-1)
   const reviewed = tab === 'review' && review && !review.extra?.length && !peeking ? reviewOf(review.report.id)?.rows[review.ply - 1] : undefined
+  /** Polje točnog poteza u zadatku, dok protivnik ne odgovori ili dok ne otvoriš sljedeći. */
+  const solved = tab === 'puzzle' && puzzle && !puzzle.best && !peeking ? puzzle.last?.slice(2, 4) : undefined
+  const rival = coaching ? `${coachName} (about ${coach.game?.rating ?? coach.settings.rating})` : undefined
   /** Izrada bez pomoći prikazuje pet najboljih linija, i kad je analiza ispod ploče isključena. */
   const alone = editing && !assisted && sub === 'moves'
   const five = alone && evaluation?.fen === fen ? evaluation : undefined
@@ -207,7 +228,7 @@ export default function App() {
 
   const opponentTurn = (training || playing) && game.turn() !== activeSide
   /** Ploča samo prikazuje poziciju: figure se ne dižu i klik ne radi ništa. */
-  const locked = tab === 'home' || tab === 'games' || choosing || (tab === 'rep' && !repOpen) || checking || punished || opponentTurn
+  const locked = tab === 'home' || tab === 'games' || choosing || (tab === 'rep' && !repOpen) || checking || punished || opponentTurn || (coaching && (coach.setup || !coach.myTurn))
     || (tab === 'model' && (!model || game.turn() !== model.side))
     || (puzzle ? !puzzle.best : tab === 'puzzle')
 
@@ -310,11 +331,17 @@ export default function App() {
     setTab('rep'); setRepOpen(true); setMaking(null); setSub('moves'); setPuzzle(null); setSelected(null); setNote(''); setAdded(''); setTip([]); setDraft(null)
   }
 
-  function startTraining(side: RepertoireSide, path: string[], only?: string[]) {
+  /** Dnevni pregled kreće s pozicije koja se vidi na početnom zaslonu. */
+  function startReview() {
+    startTraining(homeSide, [], undefined, { at: homePath ?? [], all: true })
+    updateWorkspace({ ...workspace, activeSide: homeSide })
+  }
+
+  function startTraining(side: RepertoireSide, path: string[], only?: string[], session?: { at: string[]; all: boolean }) {
     setTab('train'); setTrainOpen(true); setPuzzle(null); setSelected(null); setNote(''); setSlip(null)
     slipped.current = false
     setStart(path)
-    setDrill({ side, path, only })
+    setDrill({ side, path: session?.at ?? path, only, all: session?.all })
   }
 
   function newGame(side: RepertoireSide, path: string[] = []) {
@@ -389,7 +416,7 @@ export default function App() {
   const plies = useRef(0)
   useLayoutEffect(() => {
     const now = game.history().length
-    if (now !== plies.current) playMove(last?.san ?? '')
+    if (now !== plies.current && tab !== 'home') playMove(last?.san ?? '')
     plies.current = now
   }, [fen]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -402,11 +429,11 @@ export default function App() {
   }, [placement]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!(engineOn || alone) || placing || training || playing || new Chess(fen).isGameOver()) return
+    if (!(engineOn || alone) || placing || training || playing || coaching || new Chess(fen).isGameOver()) return
     const show = (e: Evaluation) => setEvaluation({ ...e, fen })
     analyse(fen, 18, alone ? 5 : 3, 20, show).then(show, () => setNote('Stockfish did not start.'))
     return stopLive
-  }, [engineOn, alone, fen, training, playing, placing])
+  }, [engineOn, alone, fen, training, playing, coaching, placing])
 
   useEffect(() => {
     if (!opponentTurn) return
@@ -488,9 +515,21 @@ export default function App() {
   const remaining = training && !drill.only && hasPath(variations, start) ? Math.min(today, dueCount(continuations(variations, start), start, activeSide, cards, openedAt)) : 0
   useEffect(() => {
     if (!finished || !remaining) return
-    const timer = setTimeout(() => { setNote(''); setDrill({ side: activeSide, path: start }) }, 1800)
+    const timer = setTimeout(() => { setNote(''); setDrill({ side: activeSide, path: start, all: drill.all }) }, 1800)
     return () => clearTimeout(timer)
   }, [finished, remaining, activeSide]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const otherSide: RepertoireSide = activeSide === 'w' ? 'b' : 'w'
+  const otherLeft = training && drill.all ? quota(dueNow(otherSide), daily, limit) : 0
+  const switching = finished && !remaining && otherLeft > 0
+  useEffect(() => {
+    if (!switching) return
+    const timer = setTimeout(() => {
+      startTraining(otherSide, [], undefined, { at: [], all: true })
+      updateWorkspace({ ...workspace, activeSide: otherSide })
+    }, 1800)
+    return () => clearTimeout(timer)
+  }, [switching]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [muted, setMuted] = useState(isMuted)
   const [reward, setReward] = useState<Streak | null>(null)
@@ -507,8 +546,8 @@ export default function App() {
   }, [finished])
 
   useEffect(() => {
-    if (playing && game.isGameOver()) gameOver(!game.isCheckmate() ? 'draw' : game.turn() === activeSide ? 'loss' : 'win')
-  }, [fen, playing]) // eslint-disable-line react-hooks/exhaustive-deps
+    if ((playing || coaching) && game.isGameOver()) gameOver(!game.isCheckmate() ? 'draw' : game.turn() === base ? 'loss' : 'win')
+  }, [fen, playing, coaching]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     function onFlip(event: KeyboardEvent) {
@@ -677,12 +716,13 @@ export default function App() {
       playMove(move.san)
       setPuzzle({ ...puzzle, fen: move.after, best, line, last: move.from + move.to })
       setNote('Correct! Keep going.')
-    }, 500)
+    }, 750)
     return () => clearTimeout(timer)
   }, [puzzle])
 
   async function clickSquare(square: Square) {
     if (tab === 'rep' && !repOpen) return setNote('Open a repertoire or create one, then play moves on the board.')
+    if (tab === 'home') { if (homePath) startReview(); return }
     if (locked) return
     if (placing) {
       const { fen: before, brush } = placing
@@ -770,6 +810,7 @@ export default function App() {
         return setReview({ ...review, extra: [...review.extra ?? [], move.san] })
       }
       if (freeing) return changeFree({ ...free, path: [...free.path.slice(0, free.at), move.san], at: free.at + 1 })
+      if (coaching) { setSelected(null); return coach.play(move.san) }
       if (playing) {
         setSelected(null)
         setDrill({ ...drill, side: activeSide, path: [...drillPath, move.san] })
@@ -816,28 +857,44 @@ export default function App() {
     setSelected(game.get(square)?.color === game.turn() ? square : null)
   }
 
+  /** Na računalu stoje u traci, na mobitelu pod „More”. */
+  const plays = [
+    { label: 'Play computer', small: 'A game against Stockfish at your level', icon: 'swords' as const, on: playing, open: () => { setTab('play'); setPuzzle(null); newGame(activeSide) } },
+    { label: 'Play coach', small: 'Learn while you play', icon: 'coach' as const, on: coaching, open: () => { setTab('coach'); setPuzzle(null); setSelected(null); setNote('') } },
+  ]
+  const others = [
+    { label: 'Game Review', icon: 'search' as const, on: tab === 'games' || tab === 'review', open: () => { setTab('games'); setPuzzle(null); setNote('') } },
+    { label: 'Board', icon: 'board' as const, on: freeing, open: openBoard },
+  ]
+
   return (
-    <main className="chess-page" data-set={look.set} data-bare={tab === 'home' || choosing || (tab === 'rep' && !repOpen) || (tab === 'games' && !preview) || undefined} data-compact={editing || training || tab === 'puzzle' || tab === 'review' || undefined}>
+    <main className="chess-page" data-set={look.set} data-view={tab} data-bare={(tab === 'home' && !homePath) || choosing || (tab === 'rep' && !repOpen) || (tab === 'games' && !preview) || undefined} data-compact={editing || training || coaching || tab === 'puzzle' || tab === 'review' || undefined}>
       <header className="top">
-      <h1>Linija</h1>
+      <h1><Logo /></h1>
       <nav className="tabs" aria-label="Main menu">
-        <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setNote('') }}><Icon name="home" />Home</button>
+        <button type="button" aria-pressed={tab === 'home'} onClick={() => { setTab('home'); setPuzzle(null); setSelected(null); setNote('') }}><Icon name="home" />Home</button>
         <button type="button" aria-pressed={tab === 'rep' || tab === 'model'} onClick={() => { setTab('rep'); setRepOpen(false); setMaking(null); setPuzzle(null); setSelected(null); setNote('') }}><Icon name="book" />Repertoire</button>
-        <button type="button" aria-pressed={tab === 'games' || tab === 'review'} onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="search" />Game Review</button>
-        <PuzzleMenu open={tab === 'puzzle'} mode={mode} onMode={openMode} />
         <button type="button" aria-pressed={tab === 'train'} onClick={() => { setTab('train'); setTrainOpen(false); setPuzzle(null); setSelected(null); setSlip(null); setNote('') }}><Icon name="target" />Training</button>
-        <button type="button" aria-pressed={playing} onClick={() => { setTab('play'); setPuzzle(null); newGame(activeSide) }}><Icon name="swords" />Play</button>
-        <button type="button" aria-pressed={freeing} onClick={openBoard}><Icon name="board" />Board</button>
+        <PuzzleMenu open={tab === 'puzzle'} mode={mode} onMode={openMode} />
+        <button type="button" className="wide" aria-pressed={others[0].on} onClick={others[0].open}><Icon name="search" />Game Review</button>
+        <Flyout name="Play" icon="swords" className="wide" items={plays} />
+        <button type="button" className="wide" aria-pressed={freeing} onClick={openBoard}><Icon name="board" />Board</button>
+        <details className="flyout more">
+          <summary data-on={[...others, ...plays].some((o) => o.on) || undefined}><Icon name="dots" />More</summary>
+          <div>
+            {[others[0], ...plays, others[1]].map((o) => <button type="button" key={o.label} aria-current={o.on || undefined} onClick={(e) => { e.currentTarget.closest('details')!.open = false; o.open() }}><Icon name={o.icon} /><span className="san"><b>{o.label}</b></span></button>)}
+          </div>
+        </details>
       </nav>
-      {!window.claude && <button type="button" className="account" onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="user" />{me[0]?.user || 'Connect accounts'}</button>}
+      {!window.claude && <button type="button" className="account" onClick={() => { setTab('games'); setPuzzle(null); setNote('') }}><Icon name="user" /><span>{me[0]?.user || 'Connect accounts'}</span></button>}
       <details className="settings">
-        <summary><Icon name="gear" />Settings</summary>
+        <summary><Icon name="gear" /><span>Settings</span></summary>
         <div>
           <label>Pieces <select value={look.set} onChange={(e) => changeLook({ ...look, set: e.target.value })}>
             <option value="linija">Linija</option><option value="chessnut">Chessnut</option><option value="merida">Merida</option><option value="classic">Classic</option>
           </select></label>
           <label>Board <select value={look.board} onChange={(e) => changeLook({ ...look, board: e.target.value })}>
-            <option value="gray">Grey</option><option value="green">Green</option><option value="blue">Blue</option><option value="brown">Brown</option>
+            <option value="walnut">Walnut</option><option value="gray">Grey</option><option value="green">Green</option><option value="blue">Blue</option><option value="brown">Brown</option>
           </select></label>
           <label>Theme <select value={look.theme ?? 'dark'} onChange={(e) => changeLook({ ...look, theme: e.target.value })}>
             <option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match device</option>
@@ -851,14 +908,18 @@ export default function App() {
       </details>
       </header>
       <div className="stage">
-      {engineOn && !placing && !training && !playing && !puzzle?.best && (
+      {coaching && !coach.setup && coach.settings.bar && (
+        <div className="eval"><span style={{ width: `${50 + Math.max(-50, Math.min(50, (coach.white ?? 0) / 12))}%` }} /><b>{coach.white === undefined ? 'calculating…' : showScore(coach.white)}</b></div>
+      )}
+      {engineOn && !placing && !training && !playing && !coaching && !puzzle?.best && (
         <div className="eval">
           <span style={{ width: `${50 + Math.max(-50, Math.min(50, whiteCp / 12))}%` }} />
           <b>{best ? `${showScore(whiteCp)}, ${best.name}, depth ${best.depth}` : 'calculating…'}</b>
         </div>
       )}
       <div className="board-card">
-      {(playing || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side === 'w' ? 'b' : 'w'} me={base} />}
+      {homePath && <p className="context"><span className={`turn ${homeSide}`} aria-hidden="true" /><b>{books[homeSide][0].name}</b><span>{homePath.length ? `after ${moveText(homePath)}` : 'from the start'}</span></p>}
+      {(playing || coaching || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side === 'w' ? 'b' : 'w'} me={base} rival={rival} />}
       <div className="board" ref={boardRef} data-board={look.board} onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => { if (e.button === 2) setMarkFrom(squareAt(e.target)); else setMarks({ fen, list: [] }) }}
         onPointerUp={(e) => {
@@ -869,12 +930,13 @@ export default function App() {
         }} data-feedback={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined} aria-label="Chessboard">
         <Arrows flipped={side === 'b'} arrows={peeking ? [] : [
           ...drawn,
+          ...(coaching && !coach.setup ? coach.arrows : []),
           ...(reviewed?.best && !['best', 'great', 'brilliant', 'book'].includes(reviewed.label) ? [{ from: reviewed.best.slice(0, 2), to: reviewed.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...trail.map(({ move }, i) => ({ from: move.slice(0, 2), to: move.slice(2, 4), color: (trail.length - i) % 2 ? '#15191b' : '#1f66e5', label: String(i + 1) })),
           ...(shownPreview ? [...shownPreview.expected.map((san) => ({ san, color: '#1f66e5' })), { san: shownPreview.played, color: '#c5281c' }].flatMap(({ san, color }) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color }))) : []),
           ...(puzzle?.best && solution === puzzle.fen ? [{ from: puzzle.best.slice(0, 2), to: puzzle.best.slice(2, 4), color: '#1f66e5' }] : []),
           ...(training && slip ? hint === slip.fen ? [slip.bestSan] : [] : training && (teach || hint === `${activeSide} ${drillPath.join(' ')}`) ? Object.keys(drillNode) : editing && !puzzle ? nextMoves : []).flatMap((san) => game.moves({ verbose: true }).filter((m) => m.san === san).map((m) => ({ from: m.from, to: m.to, color: '#1f66e5' }))),
-          ...(best && !training && !playing && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
+          ...(best && !training && !playing && !coaching && !puzzle && best.best.length >= 4 ? [{ from: best.best.slice(0, 2), to: best.best.slice(2, 4), color: '#59636a' }] : []),
         ]} />
         {ranks.flatMap((rank, row) =>
           Array.from(files, (file, col) => {
@@ -903,6 +965,8 @@ export default function App() {
                   />
                 )}
                 {reviewed && last?.to === square && <Badge key={review!.ply} label={reviewed.label} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
+                {coaching && !coach.setup && !peeking && coach.badge?.square === square && <Badge key={coach.badge.ply} label={coach.badge.label} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
+                {solved === square && <Correct key={fen} className={`${col === 7 ? 'edge' : ''} ${row === 0 ? 'top-row' : ''}`} />}
                 {isLegal && !blind && <span className="move-dot" aria-hidden="true" />}
                 {row === 7 && <small className="file-label">{files[col]}</small>}
                 {col === 0 && <small className="rank-label">{rank}</small>}
@@ -912,7 +976,7 @@ export default function App() {
         )}
       </div>
 
-      {(playing || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side} me={base} />}
+      {(playing || coaching || tab === 'puzzle') && <PlayerBar fen={view.fen()} color={side} me={base} rival={rival} />}
       <div className="board-bar">
         {(editing || (tab === 'review' && review)) && <>
           <button type="button" className="step" disabled={editing ? !history.length : !review!.ply && !review!.extra?.length} onClick={() => { if (editing) goTo(history.slice(0, -1)); else stepReview(-1) }}><Icon name="back" />Back</button>
@@ -927,7 +991,7 @@ export default function App() {
           <button type="button" className="flip" aria-label="Undo change" title="Undo the last change to your repertoire (⌘Z)" disabled={!past.length} onClick={undo}><Icon name="undo" /></button>
         </>}
         <span className="gap" />
-        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} disabled={placing !== null} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
+        <button type="button" className="flip" aria-label="Engine analysis" title="Engine analysis" aria-pressed={engineOn} disabled={placing !== null || coaching} onClick={() => setEngineOn(!engineOn)}><Icon name="chip" /></button>
         <button type="button" className="flip" aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => setMuted(toggleMuted())}><Icon name={muted ? 'muted' : 'sound'} /></button>
         <button type="button" className="flip" aria-label="Flip board" title="Flip board (F)" onClick={() => setFlipped(!flipped)}><Icon name="flip" /></button>
       </div>
@@ -943,6 +1007,8 @@ export default function App() {
           onFix={(p) => { setMode('games'); setWanted('own'); setFixing(p.fen); openPuzzle(p) }}
           onLesson={() => openMode('lesson')}
           guide={<Guide onStart={startLesson} onGames={(color) => { switchSide(color); setTab('rep'); setRepOpen(false); setMaking('games') }} onOwn={(color) => { switchSide(color); setTab('rep'); setRepOpen(false); setMaking(null) }} />}
+          onReview={startReview}
+          onPlay={plays[0].open}
           onTrain={(color, path) => {
             startTraining(color, path)
             updateWorkspace({ ...workspace, activeSide: color })
@@ -952,13 +1018,13 @@ export default function App() {
       {editing && <RepertoireBar workspace={workspace} status={!canSave ? 'Not saved: storage is unavailable' : saveStatus === 'failed' ? 'Saving failed' : added ? `✓ ${added}` : 'Moves you play are saved automatically'} onChange={updateWorkspace} onClose={() => { setRepOpen(false); setSelected(null); setNote('') }} onTrain={() => startTraining(activeSide, [])} />}
       {training && <div className="open-bar"><button type="button" className="close" onClick={() => { setTrainOpen(false); setSelected(null); setSlip(null); setNote('') }}><Icon name="back" />Change</button><span className="san"><b><span className={`turn ${activeSide}`} aria-hidden="true" />{books[activeSide][0].name}</b><small>{drill.only ? `One line: ${branchesOf(repertoires[activeSide]).find((b) => b.path.join(' ').startsWith(drill.only!.join(' ')))?.name ?? 'training'}` : 'Training'}</small></span></div>}
       {tab !== 'home' && <header className="panel-head">
-        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game Review', games: 'Game Review' }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play against the bot' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
-        {tab !== 'games' && !choosing && !placing && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
+        <h2>{choosing ? 'What do you want to train?' : tab === 'rep' && !repOpen && making ? making === 'guide' ? 'Choose an opening' : 'Build from my games' : tab === 'rep' && !repOpen ? 'Repertoires' : { puzzle: modeName(mode), model: 'Model game', review: 'Game Review', games: 'Game Review', ...(coaching && (coach.setup || !coach.path.length) ? { coach: 'Play coach' } : {}) }[tab as string] ?? (placing ? 'Set up a position' : !freeing && repertoires[activeSide].chapters?.find((c) => c.path.join(' ') === (training || playing ? drillPath : history).join(' '))?.name || !puzzle && game.history({ verbose: true }).reduce((name, m) => openings[m.after.split(' ').slice(0, 4).join(' ')] ?? name, '') || (training ? 'Training' : playing ? 'Play computer' : coaching ? 'Play coach' : freeing && free.fen !== newFree().fen ? 'Your position' : 'Starting position'))}</h2>
+        {tab !== 'games' && !choosing && !placing && !(coaching && coach.setup) && (tab !== 'rep' || repOpen) && <p className="turn-line" aria-live="polite"><span className={`turn ${game.turn()}`} aria-hidden="true" />{game.turn() === 'w' ? 'White to move' : 'Black to move'}</p>}
         {!note && teach && <p role="status">New move: play {teach}. The arrow shows it.</p>}
         {note && <p role="status" data-tone={note.startsWith('Not ') ? 'bad' : note.startsWith('Correct') ? 'good' : undefined}>{note}</p>}
       </header>}
-      {(training || playing || editing || tab === 'model') && <MoveText path={tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} marks={editing || training ? repertoires[activeSide].marks : undefined} notes={editing ? repertoires[activeSide].notes : undefined} />}
-      {engineOn && !alone && !placing && !training && !playing && !puzzle?.best && best && (
+      {(training || playing || editing || (coaching && !coach.setup) || tab === 'model') && <MoveText path={coaching ? coach.path : tab === 'model' ? model?.moves.slice(0, model.ply) ?? [] : training || playing ? slip && training ? [...drillPath, slip.san] : drillPath : line} at={editing ? history.length : 1000} onOpen={editing ? goTo : undefined} on={fen} onPeek={setPeek} marks={editing || training ? repertoires[activeSide].marks : undefined} notes={editing ? repertoires[activeSide].notes : undefined} />}
+      {engineOn && !alone && !placing && !training && !playing && !coaching && !puzzle?.best && best && (
         <ol className="lines">
           {best.lines.slice(0, 3).map((line) => {
             const cp = game.turn() === 'w' ? line.cp : -line.cp
@@ -1015,11 +1081,17 @@ export default function App() {
           onRetry={() => { setPuzzle(puzzleStart); setSolution(''); setPuzzleFailed(true); setNote('Try again.') }}
           onGames={() => { setPuzzle(null); setNote(''); setTab('games') }} />
       )}
+      {coaching && <CoachPanel coach={coach} fen={fen} onPeek={setPeek} onReview={() => {
+        const { side: color, path: moves } = coach
+        const day = new Date().toISOString().slice(0, 10)
+        const names = color === 'w' ? `You – ${coachName}` : `${coachName} – You`
+        setSelected(null); setNote(''); setReview({ report: { id: `coach ${color} ${moves.join(' ')}`, title: names, color, book: 0, bookName: '', day, score: null, moves, path: [], expected: [], kind: 'end' }, ply: 0 }); setTab('review')
+      }} />}
       {playing && (
-        <section className="variation-panel" aria-label="Play against the bot">
-          <p>{game.isGameOver() ? (game.isCheckmate() ? game.turn() === activeSide ? 'Checkmate. The bot won.' : 'Checkmate. You won!' : 'Draw.') : opponentTurn ? 'The bot is thinking…' : 'Your move.'}</p>
-          <h3>Bot strength</h3>
-          <div className="ratings bots" role="group" aria-label="Bot strength">
+        <section className="variation-panel" aria-label="Play computer">
+          <p>{game.isGameOver() ? (game.isCheckmate() ? game.turn() === activeSide ? 'Checkmate. The computer won.' : 'Checkmate. You won!' : 'Draw.') : opponentTurn ? 'The computer is thinking…' : 'Your move.'}</p>
+          <h3>Strength</h3>
+          <div className="ratings bots" role="group" aria-label="Strength">
             {bots.map((n) => <button type="button" key={n} aria-pressed={bot === n} onClick={() => { setBot(n); try { localStorage.setItem(botKey, String(n)) } catch { /* vrijedi do osvježavanja */ } }}>{n}</button>)}
           </div>
           <h3>New game</h3>
@@ -1029,7 +1101,7 @@ export default function App() {
             {history.length > 0 && <button type="button" onClick={() => newGame(activeSide, history)}>From my repertoire position</button>}
           </div>
           <button type="button" disabled={opponentTurn || drillPath.length < 2} onClick={() => { setSelected(null); setDrill({ side: activeSide, path: drillPath.slice(0, -2) }) }}>Take back</button>
-          <p className="saved">Strengths are approximate. 1600 and above use Stockfish’s own rating scale{readToken() ? ', and in the opening the bot plays what Lichess players of that level play' : ''}.</p>
+          <p className="saved">Strengths are approximate. 1600 and above use Stockfish’s own rating scale{readToken() ? ', and in the opening it plays what Lichess players of that level play' : ''}.</p>
         </section>
       )}
       {choosing && <Library key={activeSide} training workspace={workspace} cards={cards} now={openedAt} onSide={switchSide}
@@ -1041,15 +1113,11 @@ export default function App() {
             <div className="notice"><p>You know every move here so far. The next lesson has {more.moves} new {more.moves === 1 ? 'move' : 'moves'}.</p>
               <button type="button" className="primary" onClick={() => { goTo([], more.variations); startTraining(activeSide, []) }}>Next lesson</button></div>
           )}
-          <p>{teach ? 'You will play it from memory in the next round.' : slip ? punished ? 'Well punished. Your line continues in a moment.' : 'This is your chance to punish a move outside your repertoire.' : !Object.keys(drillNode).length ? drill.only ? 'You played this line to the end.' : remaining ? starter ? 'Line finished! Coming up: the moves to repeat from memory.' : 'Line finished! Next one coming…' : today ? 'This part is reviewed. There are more positions for today in this repertoire.' : daily.skipped ? 'Today’s review is skipped. You can still practise.' : allDue ? 'Daily limit reached. The rest comes tomorrow.' : 'Everything is reviewed for today.' : opponentTurn ? 'Your opponent is thinking…' : 'Play the move from your repertoire.'}</p>
-          <dl className="facts">
-            <div><dt>Left today</dt><dd>{today}</dd></div>
-            <div><dt>Correct</dt><dd>{session.right}</dd></div>
-            <div><dt>Wrong</dt><dd>{session.wrong}</dd></div>
-          </dl>
+          <p className="task">{switching ? `${activeSide === 'w' ? 'White' : 'Black'} is done. ${activeSide === 'w' ? 'Black' : 'White'} is next…` : teach ? 'You will play it from memory in the next round.' : slip ? punished ? 'Well punished. Your line continues in a moment.' : 'This is your chance to punish a move outside your repertoire.' : !Object.keys(drillNode).length ? drill.only ? 'You played this line to the end.' : remaining ? starter ? 'Line finished! Coming up: the moves to repeat from memory.' : 'Line finished! Next one coming…' : today ? 'This part is reviewed. There are more positions for today in this repertoire.' : daily.skipped ? 'Today’s review is skipped. You can still practise.' : allDue ? 'Daily limit reached. The rest comes tomorrow.' : 'Everything is reviewed for today.' : opponentTurn ? 'Your opponent is thinking…' : 'Play the move from your repertoire.'}</p>
+          <p className="tally-line"><span>This review</span><span>{drill.all ? quota(dueNow('w') + dueNow('b'), daily, limit) : today} left · {session.right} correct · {session.wrong} wrong</span></p>
           {reward && <p className="reward">{reward.days} {reward.days === 1 ? 'day' : 'days'} in a row, lines trained: {reward.lines}</p>}
           {repertoires[activeSide].notes?.[drillPath.join(' ')] && <p>{repertoires[activeSide].notes[drillPath.join(' ')]}</p>}
-          <div className="move-toolbar">
+          <div className="move-toolbar actions">
           {finished && !remaining && start.length > 0 && today > 0 && <button type="button" className="primary" onClick={() => startTraining(activeSide, [])}>Train the rest</button>}
           <button type="button" onClick={() => startTraining(activeSide, start, drill.only)}>{drill.only ? 'Start again' : 'New line'}</button>
           <button type="button" disabled={opponentTurn || punished || Boolean(teach) || (!slip && !Object.keys(drillNode).length)} onClick={() => {
@@ -1066,11 +1134,14 @@ export default function App() {
             setHint(key)
           }}>Show move</button>
           </div>
-          {!drill.only && <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>}
-          <div className="move-toolbar">
-            <label>Daily limit <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'none'}</option>)}</select></label>
-            {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Review today after all' : 'Skip today'}</button>}
-          </div>
+          <details className="session">
+            <summary>Review options<small>{limit ? `Daily limit ${limit}` : 'No daily limit'}</small></summary>
+            {!drill.only && <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>}
+            <div className="move-toolbar">
+              <label>Daily limit <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'none'}</option>)}</select></label>
+              {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Review today after all' : 'Skip today'}</button>}
+            </div>
+          </details>
           {allDue > today && <p className="saved">{allDue} waiting in total. The backlog is spread over the next days.</p>}
         </section>
       )}

@@ -10,7 +10,7 @@ import { repertoireSlip } from './slips.ts'
 import { epd } from './explorer.ts'
 import { openings as names } from './openings'
 import { Chess } from 'chess.js'
-import Icon from './Icon'
+import Flyout from './Flyout.tsx'
 import { isSource, modes, type Mode } from './modes.ts'
 import { angleName, downloadPuzzles, openingAngle, themes, type Score } from './puzzles'
 
@@ -51,20 +51,9 @@ async function fromBook(book: Parked): Promise<Puzzle | undefined> {
 }
 
 /** Stavka izbornika s podizbornikom: svaka vrsta zadataka na jedan klik. */
-export function PuzzleMenu({ open, mode, onMode }: { open: boolean; mode: Mode; onMode: (mode: Mode) => void }) {
-  return (
-    <details className="flyout">
-      <summary data-on={open || undefined}><Icon name="puzzle" />Puzzles<Icon name="more" /></summary>
-      <div>
-        {modes.map((m) => (
-          <button type="button" key={m.id} aria-current={(open && mode === m.id) || undefined} onClick={(e) => { e.currentTarget.closest('details')!.open = false; onMode(m.id) }}>
-            <Icon name={m.icon} /><span className="san"><b>{m.label}</b><small>{m.small}</small></span>
-          </button>
-        ))}
-      </div>
-    </details>
-  )
-}
+export const PuzzleMenu = ({ open, mode, onMode }: { open: boolean; mode: Mode; onMode: (mode: Mode) => void }) => (
+  <Flyout name="Puzzles" icon="puzzle" items={modes.map((m) => ({ ...m, on: open && mode === m.id, open: () => onMode(m.id) }))} />
+)
 
 export default function PuzzlePanel({ mode, wanted, puzzle, start, score, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
   const [{ own, stats }, setMine] = useState(readMine)

@@ -48,3 +48,15 @@ test('ready repertoires end on your move and never disagree with themselves', ()
     }
   }
 })
+
+test('the next due position is on your turn, and nothing due gives null', async () => {
+  const { nextDue } = await import('../src/train.ts')
+  const { record } = await import('../src/schedule.ts')
+  const tree = { e4: { c6: { d4: { d5: {} } } } }
+  const now = Date.now()
+  assert.deepEqual(nextDue(tree, 'b', {}, now), ['e4'])
+  const one = record({}, 'b', ['e4'], ['c6'], 'c6', now)
+  assert.deepEqual(nextDue(tree, 'b', one, now), ['e4', 'c6', 'd4'])
+  const all = record(one, 'b', ['e4', 'c6', 'd4'], ['d5'], 'd5', now)
+  assert.equal(nextDue(tree, 'b', all, now), null)
+})

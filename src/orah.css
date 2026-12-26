@@ -1,0 +1,165 @@
+/* Orah: tamna siva podloga, mjed za radnje, orahova ploča, redovi punih širina, oštri rubovi.
+   Učitava se zadnji i mijenja samo izgled. */
+:root {
+  --ground: light-dark(#f3f4f5, #141517); --side: #141517; --side-on: #1c1e21; --sheet: light-dark(#fff, #1c1e21); --hover: light-dark(#eceef0, #282b2f);
+  --chosen: light-dark(#efe5d0, #3a3325); --line: light-dark(#dfe2e5, #2b2e33); --ink: light-dark(#17181a, #eceae6); --muted: light-dark(#5b6066, #969aa0);
+  --go: light-dark(#7d5e22, #c9a466); --on-go: light-dark(#fff, #1d1608);
+  --title: 'Urbanist', system-ui, sans-serif;
+}
+body { font: 15px/21px 'Figtree', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h2, .logo, .primary, .row .san b, .movetext, .open-bar .san b, .colors b, .players b, .facts dd, .task { font-family: var(--title); }
+h2 { font-size: 30px; line-height: 36px; letter-spacing: 0; }
+button, select, input, textarea, .file-button, .board, .board .square, .eval, .eval-pill, .graph, .home .last, .new-line, .players > div, .settings > div, .menu > div, .flyout > div { border-radius: 0 !important; }
+.primary { min-height: 44px; }
+.primary:hover:enabled, .primary:active:enabled { background: color-mix(in srgb, var(--go) 88%, var(--ink)); }
+.logo { display: inline-flex; align-items: center; gap: 8px; }
+.logo-mark { width: 26px; height: 26px; flex: none; }
+.logo-word { width: auto; height: 27px; margin-bottom: -3px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Ploča: orah. */
+.board[data-board='walnut'] { --l: #dcc7aa; --d: #96745c; }
+.board .light.last, .board .light.last:hover:enabled { background-color: color-mix(in srgb, var(--mark, #d9b032) 50%, var(--l)); }
+.board .dark.last, .board .dark.last:hover:enabled { background-color: color-mix(in srgb, var(--mark, #d9b032) 52%, var(--d)); }
+.board .light[aria-pressed='true'], .board .light[aria-pressed='true']:hover:enabled { background-color: #d9b85a; }
+.board .dark[aria-pressed='true'], .board .dark[aria-pressed='true']:hover:enabled { background-color: #b09048; }
+.square small { font-size: 11px; font-weight: 600; }
+.board .light small { color: #7a5b45; }
+.board .dark small { color: #f3e6d2; }
+
+/* Izbornik */
+.flyout > div { background: var(--sheet); border-color: var(--line); color: var(--ink); box-shadow: 0 16px 40px #0006; }
+.flyout > div button { color: var(--ink); }
+.flyout > div button:hover:enabled, .flyout > div [aria-current] { background: var(--hover); }
+.flyout > div [aria-current] .icon, .flyout .san small { color: var(--muted); }
+
+/* Redovi: puna širina, odvojeni razmakom umjesto crtom. */
+.panel .row, .panel .habit > button:first-child, .panel .opening-row, .panel .candidate, .panel .pick { border: 0; background: var(--hover); margin-bottom: 4px; }
+.panel .row:hover:enabled, .panel .opening-row:hover:enabled, .panel .candidate:hover:enabled, .panel .habit > button:first-child:hover:enabled { background: color-mix(in srgb, var(--hover) 92%, var(--ink)); }
+.panel .row { min-height: 52px; }
+.panel .candidate { min-height: 52px; margin-bottom: 3px; }
+.panel .row-head { border: 0; }
+.panel .habits { border: 0; }
+.panel .habit[data-chosen] > button:first-child { background: var(--chosen); }
+.panel .pick { padding-inline: 14px; }
+.san b { font-weight: 500; }
+.colors button { min-height: 64px; }
+
+/* Početni zaslon */
+.panel .home { padding-top: 24px; }
+.panel .home section { margin-top: 20px; }
+.start { margin-top: 0; }
+.panel .start .primary { min-height: 56px; font-size: 18px; }
+.panel .home h3 { font-size: 14px; line-height: 20px; font-weight: 400; }
+.section-head { min-height: 40px; }
+.section-head > span { font-size: 14px; color: var(--muted); }
+.section-head button { font-size: 14px; color: var(--muted); }
+.panel .home .row, .panel .home .opening-row { width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)) 4px; padding: 4px var(--pad); }
+.panel .home .row > span:last-of-type { font-size: 14px; }
+.panel .home .row.rep { min-height: 62px; }
+.panel .home .rep .san b { font-size: 19px; line-height: 24px; }
+.home .rep > span:last-of-type { color: var(--muted); }
+.home .rep .ring { width: 17px; height: 17px; flex: none; stroke-width: 5; }
+.panel .home .opening-row { grid-template-columns: 10px minmax(0, 1fr) 36px; min-height: 44px; }
+.home .opening-row .meter { display: none; }
+.home .opening-row em { font-weight: 400; font-size: 14px; color: var(--muted); }
+.panel .home .last { margin-inline: calc(-1 * var(--pad)); padding: 16px var(--pad); background: var(--chosen); }
+
+/* Trening i ploha s potezima */
+.task { font-family: inherit; font-size: 15px; line-height: 21px; color: var(--muted); }
+.panel .movetext { display: grid; grid-template-columns: 1fr; gap: 2px; max-height: 190px; padding: 0 0 8px; }
+.panel .movetext li { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 0; align-items: center; min-height: 40px; padding: 0 var(--pad); background: var(--hover); font-size: 18px; }
+.panel .movetext li > button { justify-self: start; }
+.movetext span { font-size: 15px; }
+.tally-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
+.variation-panel .move-toolbar.actions { display: grid; gap: 4px; margin-inline: calc(-1 * var(--pad)); }
+.actions button { min-height: 46px; padding-inline: var(--pad); text-align: left; font-weight: 400; }
+.actions button.primary { text-align: center; }
+.session { margin-inline: calc(-1 * var(--pad)); }
+.session summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 var(--pad); min-height: 46px; background: var(--hover); font-weight: 400; color: var(--ink); list-style: none; }
+.session > :not(summary) { margin-inline: var(--pad); }
+
+/* Otvoreni repertoar */
+.open-bar .san b { font-size: 20px; line-height: 26px; font-weight: 500; }
+.open-bar > button:not(.close) { min-width: 88px; background: var(--go); color: var(--on-go); font-family: var(--title); font-weight: 600; }
+.subtabs { border: 0; }
+.line-tabs { flex-direction: column; flex-wrap: nowrap; gap: 3px; }
+.line-tabs button { justify-content: flex-start; max-width: none; min-height: 40px; background: var(--hover); color: var(--ink); }
+.line-tabs button:hover:enabled { background: color-mix(in srgb, var(--hover) 92%, var(--ink)); color: var(--ink); }
+.line-tabs [aria-current], .line-tabs [aria-current]:hover:enabled { background: var(--chosen); }
+
+@media (max-width: 699px) {
+  .logo-mark { width: 22px; height: 22px; }
+  .logo-word { height: 22px; }
+  h2 { font-size: 25px; line-height: 31px; }
+  .top { background: var(--ground); }
+  .tabs { background: var(--sheet); }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { box-shadow: inset 0 2px var(--go); }
+  .panel .movetext { display: flex; flex-wrap: nowrap; gap: 14px; padding: 0 var(--pad) 6px; }
+  .panel .movetext li { display: flex; flex: none; min-height: 0; padding: 0; background: none; font-size: 17px; }
+  .line-tabs { flex-direction: row; }
+  .line-tabs button { flex: none; }
+  [data-view='home'] .home > .unseen { margin: 0; }
+  [data-view='home'] .home > section:not(.last) { margin-inline: 0; }
+  .panel .home section .section-head { padding-inline: 16px; }
+  .panel .home section .section-head button { margin-right: -8px; }
+  .panel .home section > .row, .panel .home section .opening-row { width: 100%; margin-inline: 0; padding-inline: 16px; }
+  .home section h4 { padding-inline: 16px; }
+  [data-view='home'] .home > .last { margin-inline: 0; }
+  .panel .home .last { margin-inline: 0; padding-inline: 16px; }
+}
+
+/* Uska traka s ikonama (tablet): samo znak. */
+@media (min-width: 700px) {
+  .top { border-right: 0; }
+  h1 { display: flex; justify-content: center; }
+  .logo-word { display: none; }
+  .account span { white-space: normal; }
+}
+
+/* Računalo: izbornik s nazivima, ploča u sredini, popis desno. */
+@media (min-width: 1100px) {
+  .chess-page, .chess-page:is([data-view='home'], [data-view='train']) { grid-template-columns: 200px minmax(0, 1fr) clamp(420px, 37vw, 560px); }
+  .panel { --pad: 20px; background: var(--sheet); }
+  :is([data-view='home'], [data-view='train']) .panel { --sheet: light-dark(#fff, #1c1e21); }
+  .top { gap: 2px; padding: 26px 0 18px; }
+  h1 { justify-content: flex-start; padding: 0 24px 30px; }
+  .logo-word { display: block; }
+  .tabs { gap: 0; }
+  .tabs .icon, .account .icon, .settings > summary .icon { display: none; }
+  :is(.tabs > button, .tabs summary), .account, .settings > summary { flex-direction: row; justify-content: flex-start; height: 40px; padding: 0 24px; font-size: 15px; line-height: 20px; text-align: left; }
+  :is(.tabs > button[aria-pressed='true'], .tabs summary[data-on]) { background: var(--sheet); }
+  .account span { white-space: nowrap; }
+  .stage { width: min(100% - 48px, 100dvh - 110px, 860px); padding-top: max(20px, 50dvh - 450px); }
+  [data-view='home'] .board-card { display: flex; flex-direction: column; }
+  [data-view='home'] .context { order: 1; padding: 8px 0 0; }
+}
+
+/* Redoslijed i strelice kao na nacrtu. */
+[data-view='home'] .board-bar { order: 2; }
+.actions button:last-child:not(.primary) { order: -1; }
+.panel .home .also .row::after, .panel .home .games-link .row::after, .actions button:not(.primary)::after { content: '›'; font-size: 18px; line-height: 20px; color: var(--muted); }
+.actions button:not(.primary) { display: flex; justify-content: space-between; align-items: center; }
+
+/* Play coach */
+.says { display: flex; align-items: flex-start; gap: 14px; }
+.pip { flex: none; width: 72px; height: 72px; }
+.bubble { position: relative; flex: 1; min-width: 0; min-height: 72px; display: grid; align-content: center; gap: 10px; padding: 14px 16px; background: var(--hover); font-size: 16px; line-height: 23px; }
+.bubble::before { content: ''; position: absolute; left: -8px; top: 28px; border: solid transparent; border-width: 7px 8px 7px 0; border-right-color: var(--hover); }
+.bubble p { display: flex; gap: 10px; margin: 0; color: var(--ink); animation: appear .2s ease-out; }
+.bubble .earlier { color: var(--muted); }
+.bubble .mark { width: 21px; height: 21px; margin-top: 1px; }
+.stepper { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; background: var(--hover); text-align: center; }
+.stepper button { min-height: 46px; padding: 0; font-size: 20px; }
+.stepper b { font-family: var(--title); font-size: 18px; font-weight: 500; }
+.panel .colours, .panel .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.panel .tools button { display: flex; align-items: center; justify-content: center; gap: 8px; padding-inline: 8px; }
+.panel :is(.colours, .tools) button { min-height: 44px; }
+.tabs summary { border-radius: 0; }
+.tools .icon { width: 18px; height: 18px; }
+@media (max-width: 699px) {
+  .pip { width: 48px; height: 48px; }
+  .says { gap: 10px; }
+  .bubble { min-height: 48px; padding: 10px 12px; font-size: 15px; line-height: 21px; }
+  .bubble::before { top: 17px; }
+}

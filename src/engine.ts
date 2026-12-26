@@ -78,3 +78,9 @@ export function analyse(fen: string, depth = 12, count = 1, skill = 20, onInfo?:
   queue = job.catch(() => {})
   return job
 }
+
+/** Ocjena, najbolji potez i druga mogućnost, za oznake poteza. */
+export async function see(fen: string, depth: number) {
+  const { lines, best } = await analyse(fen, depth, 2)
+  return { cp: lines[0]?.cp ?? 0, best, pv: lines[0]?.pv ?? [], second: lines[1]?.cp as number | undefined }
+}

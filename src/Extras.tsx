@@ -3,7 +3,7 @@ const value = { q: 9, r: 5, b: 3, n: 3, p: 1 }
 const icon = { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
 
 /** Traka igrača uz ploču: tko igra, što je uzeo i prednost. */
-export function PlayerBar({ fen, color, me }: { fen: string; color: 'w' | 'b'; me: 'w' | 'b' }) {
+export function PlayerBar({ fen, color, me, rival = 'Opponent' }: { fen: string; color: 'w' | 'b'; me: 'w' | 'b'; rival?: string }) {
   const [board, turn] = fen.split(' ')
   let taken = ''
   let lead = 0
@@ -16,7 +16,7 @@ export function PlayerBar({ fen, color, me }: { fen: string; color: 'w' | 'b'; m
   return (
     <div className={`player ${turn === color ? 'active' : ''}`}>
       <span className={`avatar ${color}`} aria-hidden="true">♞</span>
-      <span><b>{color === me ? 'You' : 'Opponent'}</b> ({color === 'w' ? 'white' : 'black'})<small>{taken}{lead > 0 && ` +${lead}`}</small></span>
+      <span><b>{color === me ? 'You' : rival}</b> ({color === 'w' ? 'white' : 'black'})<small>{taken}{lead > 0 && ` +${lead}`}</small></span>
     </div>
   )
 }

@@ -33,7 +33,7 @@ export function suggest(rows: Row[]): Row | undefined {
   return rated.filter((r) => r.cp! >= top - 30).sort((a, b) => (b.share ?? b.masters ?? 0) - (a.share ?? a.masters ?? 0) || b.cp! - a.cp!)[0]
 }
 
-const objects = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+export const objects = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 const worth = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 
 /** Što potez radi na ploči; samo ono što se može provjeriti iz pozicije. */
@@ -48,7 +48,8 @@ export function idea(fen: string, san: string): string {
   if (game.inCheck()) found.push('gives check')
   if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(move.to)) found.push('takes the centre')
   const home = move.color === 'w' ? '1' : '8'
-  if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === home && move.to[1] !== home) found.push(`develops the ${objects[move.piece]}`)
+  // Razvoj je samo potez s početnog polja, i to na početku partije.
+  if ({ n: 'bg', b: 'cf' }[move.piece as 'n']?.includes(move.from[0]) && move.from[1] === home && move.to[1] !== home && game.moveNumber() <= 20) found.push(`develops the ${objects[move.piece]}`)
   const enemy = move.color === 'w' ? 'b' : 'w'
   // Napad vrijedi spomenuti samo ako je figura nebranjena ili vrjednija od napadača.
   const target = game.board().flat().filter((p) => p && p.color === enemy && p.type !== 'k' && game.attackers(p.square, move.color).includes(move.to) &&
@@ -75,7 +76,7 @@ export function explain(fen: string, san: string): string {
       const held = centre.find((s) => game.get(s as typeof move.to)?.color === move.color)
       const [file, rank] = [move.to[0], move.color === 'w' ? '2' : '7']
       const bishop = own.find((p) => p!.type === 'b' && 'bg'.includes(file) && p!.square === (file === 'b' ? 'c' : 'f') + (move.color === 'w' ? '1' : '8'))
-      if (held) found.push(`supports the pawn on ${held}`)
+      if (held && held === guarded?.square) { /* obrana je već spomenuta */ } else if (held) found.push(`supports the pawn on ${held}`)
       else if (centre.length) found.push(`controls ${centre.join(' and ')}`)
       if (bishop && move.from[1] === rank) found.push(`makes room for the bishop on ${file}${rank}`)
       if (!found.length) {

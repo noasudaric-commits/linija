@@ -23,6 +23,17 @@ const signs: Record<Label, ReactNode> = {
   blunder: [ask(7.700, 0.84), ask(16.400, 0.84)],
 }
 
+/** Točan potez u zadatku: zelena kvačica, isti oblik kao oznake u pregledu partije. */
+export function Correct({ className = '' }: { className?: string }) {
+  return (
+    <svg className={`mark ${className}`} viewBox="0 0 24 24" role="img" aria-label="Correct">
+      <circle cx="12" cy="12" r="11.500" fill={`color-mix(in srgb, ${labels.best[1]} 80%, #000)`} />
+      <circle cx="12" cy="11.600" r="11.100" fill={labels.best[1]} />
+      <g className="sign" transform="translate(0 -.4)">{line('M6.300 12.500l4 4.100 7.400-9', 3.600)}</g>
+    </svg>
+  )
+}
+
 /** Ravna pločica; tek tanak tamniji rub na dnu odvaja je od polja. */
 export default function Badge({ label, className = '' }: { label: Label; className?: string }) {
   const [name, color] = labels[label]

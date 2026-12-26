@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { idea } from './candidates'
 import { classify } from './classify.ts'
-import { analyse } from './engine'
+import { see } from './engine'
 import Badge from './Badge.tsx'
 import LineMoves from './LineMoves.tsx'
 import { after, peekable, type Peek } from './peek.ts'
@@ -37,11 +37,6 @@ async function build(report: GameReport, progress: (done: number, total: number)
   const done = { fens, looks, rows }
   ready.set(report.id, done)
   return done
-}
-
-async function see(fen: string, depth: number): Promise<Look> {
-  const { lines, best } = await analyse(fen, depth, 2)
-  return { cp: lines[0]?.cp ?? 0, best, pv: lines[0]?.pv ?? [], second: lines[1]?.cp }
 }
 
 const sans = (fen: string, pv: string[]) => {
