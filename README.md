@@ -1,4 +1,4 @@
-# Linija
+# Chesserie
 
 A free chess repertoire app that runs in your browser, on a computer or phone, and offline: https://noasudaric-commits.github.io/linija/
 
@@ -22,6 +22,6 @@ The `dist` folder works on any static HTTPS host.
 
 ## Licence
 
-Linija is free software under the [GNU GPL v3](LICENSE) or later. Parts by other authors are listed in [IZVORI.md](IZVORI.md).
+Chesserie is free software under the [GNU GPL v3](LICENSE) or later. Parts by other authors are listed in [IZVORI.md](IZVORI.md).
 
-Linija is not affiliated with or endorsed by Lichess or Chess.com.
+Chesserie is not affiliated with or endorsed by Lichess or Chess.com.

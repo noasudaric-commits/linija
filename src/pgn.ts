@@ -65,5 +65,5 @@ export function exportPgn({ variations, notes = {}, marks = {} }: Repertoire): s
     }
     return text + line(node[main], [...path, main], others.length > 0 || Boolean(comment([...path, main])))
   }
-  return `[Event "Linija repertoire"]\n\n${comment([]).trim()}${line(variations, [], true)} *\n`.replace('\n\n ', '\n\n')
+  return `[Event "Chesserie repertoire"]\n\n${comment([]).trim()}${line(variations, [], true)} *\n`.replace('\n\n ', '\n\n')
 }

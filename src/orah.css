@@ -13,8 +13,8 @@ button, select, input, textarea, .file-button, .board, .board .square, .eval, .e
 .primary { min-height: 44px; }
 .primary:hover:enabled, .primary:active:enabled { background: color-mix(in srgb, var(--go) 88%, var(--ink)); }
 .logo { display: inline-flex; align-items: center; gap: 8px; }
-.logo-mark { width: 26px; height: 26px; flex: none; }
-.logo-word { width: auto; height: 27px; margin-bottom: -3px; }
+.logo-mark { width: 33px; height: 33px; flex: none; }
+.logo-word { width: auto; height: 33px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Ploča: orah. */
@@ -89,8 +89,8 @@ button, select, input, textarea, .file-button, .board, .board .square, .eval, .e
 .line-tabs [aria-current], .line-tabs [aria-current]:hover:enabled { background: var(--chosen); }
 
 @media (max-width: 699px) {
-  .logo-mark { width: 22px; height: 22px; }
-  .logo-word { height: 22px; }
+  .logo-mark { width: 28px; height: 28px; }
+  .logo-word { height: 26px; }
   h2 { font-size: 25px; line-height: 31px; }
   .top { background: var(--ground); }
   .tabs { background: var(--sheet); }

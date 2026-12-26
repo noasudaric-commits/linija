@@ -15,7 +15,7 @@ export default class Rescue extends Component<{ children: ReactNode }, { failed:
       <main className="chess-page">
         <h1>Something went wrong</h1>
         <p>Your lines have not been deleted. Download a copy, then reload the page.</p>
-        <button type="button" onClick={() => saveFile('linija-rescue.json', rescueCopy(localStorage.getItem(storageKey) ?? '{}', { training: readCards(localStorage), ...readExtras(localStorage) }))}>Download a copy</button>
+        <button type="button" onClick={() => saveFile('chesserie-rescue.json', rescueCopy(localStorage.getItem(storageKey) ?? '{}', { training: readCards(localStorage), ...readExtras(localStorage) }))}>Download a copy</button>
         <button type="button" onClick={() => location.reload()}>Reload</button>
       </main>
     )

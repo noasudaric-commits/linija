@@ -86,7 +86,7 @@ export default function FromGames({ side, onSide, onAdd, onAccounts, onCancel, o
 
   return (
     <section className="variation-panel" aria-label="Build from my games">
-      <p>Linija takes the moves you play most often and the replies you keep meeting. You choose what to add, and your other repertoires stay as they are.</p>
+      <p>Chesserie takes the moves you play most often and the replies you keep meeting. You choose what to add, and your other repertoires stay as they are.</p>
       {!me.length && <Accounts me={me} busy={busy} shown="" onMe={(next) => { setMe(next); onAccounts() }} onLoad={load} />}
       {me.length > 0 && <div className="colors" role="group" aria-label="Colour">{(['w', 'b'] as const).map((color) => (
         <button type="button" key={color} aria-pressed={side === color} onClick={() => { setChecked(''); onSide(color) }}><span className={`turn ${color}`} aria-hidden="true" /><span><b>{color === 'w' ? 'White' : 'Black'}</b><small>{plural(reports.filter((r) => r.color === color).length, 'game', 'games')}</small></span></button>

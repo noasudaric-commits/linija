@@ -2,7 +2,7 @@
 
 In effect since 24 December 2026.
 
-**What Linija stores.** Your repertoires, progress, puzzles and settings are stored only in your browser. Linija has no server of its own, no user accounts, ads, cookies or tracking.
+**What Chesserie stores.** Your repertoires, progress, puzzles and settings are stored only in your browser. Chesserie has no server of its own, no user accounts, ads, cookies or tracking.
 
 **When your browser contacts others.**
 
@@ -10,7 +10,7 @@ In effect since 24 December 2026.
 - Chess.com: when you load games by username. [Their policy](https://www.chess.com/legal/privacy) applies.
 - GitHub Pages: hosts this page and may log visitors’ IP addresses for security. [Their policy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies.
 
-**Lichess sign-in.** You type your password only on Lichess. Linija receives an access token without special permissions and keeps it in your browser. “Disconnect” deletes it here and on Lichess.
+**Lichess sign-in.** You type your password only on Lichess. Chesserie receives an access token without special permissions and keeps it in your browser. “Disconnect” deletes it here and on Lichess.
 
 **Deleting and moving data.** Clear this site’s data in your browser to delete everything. A backup is a file you save yourself, and it does not contain the token.
 

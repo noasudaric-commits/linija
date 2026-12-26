@@ -645,7 +645,7 @@ export default function App() {
     const raw = (!canSave && window.localStorage.getItem(storageKey)) || serializeWorkspace(workspace)
     localStorage.setItem(backupKey, String(Date.now()))
     setSavedAt(Date.now())
-    await saveFile(`linija-${new Date().toISOString().slice(0, 10)}.json`, rescueCopy(raw, { training: cards, ...readExtras(localStorage) }))
+    await saveFile(`chesserie-${new Date().toISOString().slice(0, 10)}.json`, rescueCopy(raw, { training: cards, ...readExtras(localStorage) }))
   }
 
   async function restoreBackup(event: ChangeEvent<HTMLInputElement>) {
@@ -901,7 +901,7 @@ export default function App() {
         <summary><Icon name="gear" /><span>Settings</span></summary>
         <div>
           <label>Pieces <select value={look.set} onChange={(e) => changeLook({ ...look, set: e.target.value })}>
-            <option value="linija">Linija</option><option value="chessnut">Chessnut</option><option value="merida">Merida</option><option value="classic">Classic</option>
+            <option value="linija">Chesserie</option><option value="chessnut">Chessnut</option><option value="merida">Merida</option><option value="classic">Classic</option>
           </select></label>
           <label>Board <select value={look.board} onChange={(e) => changeLook({ ...look, board: e.target.value })}>
             <option value="walnut">Walnut</option><option value="gray">Grey</option><option value="green">Green</option><option value="blue">Blue</option><option value="brown">Brown</option>

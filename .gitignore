@@ -32,6 +32,7 @@ AGENTS.md
 *.zip
 .env*
 linija-*.json
+chesserie-*.json
 *.pgn
 # Zvukovi iz ElevenLabsa ne smiju se dijeliti kao zasebne datoteke
 src/private-sounds/

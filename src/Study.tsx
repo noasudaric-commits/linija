@@ -87,7 +87,7 @@ export default function Study({ side, active, repertoire, onChange, onTrain, onM
             input.value = ''
           }} />
         </label>
-        <button type="button" onClick={() => saveFile('linija.pgn', exportPgn(repertoire))}>Export PGN</button>
+        <button type="button" onClick={() => saveFile('chesserie.pgn', exportPgn(repertoire))}>Export PGN</button>
         </div>
         <p role="status">{status}</p>
       </div>

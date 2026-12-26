@@ -166,7 +166,7 @@ export default function Explorer({ counting, assisted, onAssisted, best, bestLin
     <div data-pane="moves" className="explore">
       <div className="assist" role="group" aria-label="Help while building">
         <button type="button" aria-pressed={assisted} onClick={() => onAssisted(true)}>Assisted</button><button type="button" aria-pressed={!assisted} onClick={() => onAssisted(false)}>Unassisted</button>
-        <small>{assisted ? 'Linija suggests moves and explains them' : 'Only data, you choose the moves'}</small>
+        <small>{assisted ? 'Chesserie suggests moves and explains them' : 'Only data, you choose the moves'}</small>
       </div>
       <div className="ratings" role="group" aria-label="Show what players of this rating play">
         {!token && <button type="button" aria-pressed={!own} onClick={() => changeBand('')}>Masters</button>}
@@ -198,7 +198,7 @@ export default function Explorer({ counting, assisted, onAssisted, best, bestLin
       {own ? null : local ? (
         <div className="move-toolbar">
           {busy ? <button type="button" onClick={() => { stop.current = true }}>Stop</button> : <button type="button" onClick={() => void download()}>Download for the whole repertoire</button>}
-          <button type="button" onClick={() => saveFile('linija-statistics.json', JSON.stringify(cache))}>Export statistics</button>
+          <button type="button" onClick={() => saveFile('chesserie-statistics.json', JSON.stringify(cache))}>Export statistics</button>
         </div>
       ) : <p>This page cannot contact Lichess. Import a statistics file instead.</p>}
       <label className="file-button">Import statistics

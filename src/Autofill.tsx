@@ -47,7 +47,7 @@ export default function Autofill({ variations, side, goal, fenAt, known, load, o
   return (
     <div className="tool">
       <h3>Fill up to the goal</h3>
-      <p>Linija suggests your answers to the most common replies you have not covered, up to {most} at a time. Nothing is saved until you confirm, and existing moves stay.</p>
+      <p>Chesserie suggests your answers to the most common replies you have not covered, up to {most} at a time. Nothing is saved until you confirm, and existing moves stay.</p>
       {busy ? <button type="button" onClick={() => { stop.current = true }}>Stop and show what was found</button> : <button type="button" onClick={run}>Build a suggestion</button>}
       <p role="status">{status}</p>
       {found && found.steps.length > 0 && <>
