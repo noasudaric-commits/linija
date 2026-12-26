@@ -19,7 +19,7 @@ const queue: Record<string, Puzzle[]> = {}
 
 type Props = {
   mode: Mode; wanted: string
-  puzzle: Puzzle | null; start: string; score: Score; failed: boolean; books: Parked[]
+  puzzle: Puzzle | null; start: string; score: Score; gain: number | null; failed: boolean; books: Parked[]
   still: number; onStill: (plies: number) => void
   onPuzzle: (puzzle: Puzzle) => void; onSolution: () => void; onRetry: () => void; onGames: () => void
 }
@@ -55,7 +55,7 @@ export const PuzzleMenu = ({ open, mode, onMode }: { open: boolean; mode: Mode; 
   <Flyout name="Puzzles" icon="puzzle" items={modes.map((m) => ({ ...m, on: open && mode === m.id, open: () => onMode(m.id) }))} />
 )
 
-export default function PuzzlePanel({ mode, wanted, puzzle, start, score, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
+export default function PuzzlePanel({ mode, wanted, puzzle, start, score, gain, failed, books, still, onStill, onPuzzle, onSolution, onRetry, onGames }: Props) {
   const [{ own, stats }, setMine] = useState(readMine)
   const [theme, setTheme] = useState(() => (wanted && !isSource(wanted) ? wanted : 'mix'))
   const [mine, setMineSource] = useState(() => (isSource(wanted) ? wanted : 'own'))
@@ -211,7 +211,7 @@ export default function PuzzlePanel({ mode, wanted, puzzle, start, score, failed
       {source === 'me' && !stats.length && <div className="notice"><p>For now this mix only uses your openings. Analyse your games to add your mistakes and weak themes.</p><button type="button" onClick={onGames}>Analyse games</button></div>}
       {source === 'lesson' && lesson && <div className="coverage"><span><b>{complete ? 'Today’s lesson is done' : 'Daily lesson'}</b><span>{lesson.done} of {lesson.puzzles.length}</span></span><span className="meter"><i style={{ width: `${(100 * lesson.done) / lesson.puzzles.length}%` }} /></span></div>}
       <dl className="facts">
-        <div><dt>Your rating</dt><dd>{score.rating}</dd></div>
+        <div><dt>Your rating</dt><dd>{score.rating}{gain !== null && <small className="gain" data-lost={gain < 0 || undefined}>{gain < 0 ? '−' : '+'}{Math.abs(gain)}</small>}</dd></div>
         <div><dt>Streak</dt><dd>{score.streak}</dd></div>
         <div><dt>Solved</dt><dd>{score.solved}/{score.solved + score.failed}</dd></div>
       </dl>

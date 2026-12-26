@@ -523,6 +523,8 @@ dialog[open]::backdrop { animation: appear .2s ease-out; }
 .five-head { padding-bottom: 6px; font-size: 13px; color: var(--muted); }
 .five-row { min-height: 42px; padding: 6px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .five-row > :nth-child(3), .five-row > .none { text-align: right; line-height: 29px; color: var(--muted); }
+.gain { margin-left: 7px; font-size: 14px; color: var(--go); }
+.gain[data-lost] { color: var(--bad); }
 .facts.wide { grid-template-columns: repeat(4, 1fr); }
 .five-row > .eval-pill { margin-top: 4px; }
 .five-row .line-moves { height: 29px; overflow: hidden; }

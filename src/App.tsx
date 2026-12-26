@@ -182,6 +182,8 @@ export default function App() {
   const [puzzleStart, setPuzzleStart] = useState<Puzzle | null>(null)
   const [puzzleFailed, setPuzzleFailed] = useState(false)
   const [score, setScore] = useState(() => readScore(localStorage))
+  /** Promjena ocjene na otvorenom zadatku; zadaci bez težine je nemaju. */
+  const [gain, setGain] = useState<number | null>(null)
   // Početni zaslon pokazuje prvu poziciju koja čeka, u boji s više posla.
   const dueNow = (color: RepertoireSide) => dueCount(repertoires[color].variations, [], color, cards, openedAt)
   const homeSide: RepertoireSide = dueNow('b') > dueNow('w') ? 'b' : 'w'
@@ -692,6 +694,7 @@ export default function App() {
     setPuzzleStart(ready)
     setPuzzleId(next.fen)
     setPuzzleFailed(false)
+    setGain(null)
     setSolution('')
     setSelected(null)
     setNote(`Find the best move for ${ready.me === 'w' ? 'White' : 'Black'}.`)
@@ -703,6 +706,7 @@ export default function App() {
     if (puzzleStart) try { localStorage.setItem(retryKey, JSON.stringify(schedule(readRetries(localStorage, isPuzzle), puzzleStart, solved, Date.now()))) } catch { /* zadatak se neće vratiti */ }
     const next = nextScore(score, solved, puzzle.rating)
     setScore(next)
+    if (puzzle.rating) setGain(next.rating - score.rating)
     if (!solved) setPuzzleFailed(true)
     try { localStorage.setItem(scoreKey, JSON.stringify(next)) } catch { /* ocjena vrijedi do osvježavanja */ }
   }
@@ -1086,7 +1090,7 @@ export default function App() {
       )}
       {tab === 'puzzle' && (
         <PuzzlePanel key={`${mode} ${wanted} ${round}`} mode={mode} wanted={wanted} puzzle={puzzle}
-          still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} failed={puzzleFailed} books={filled} onPuzzle={openPuzzle}
+          still={still} onStill={(n) => { setStill(n); setSelected(null); try { localStorage.setItem('linija:still', String(n)) } catch { /* izbor vrijedi do osvježavanja */ } }} start={puzzleId} score={score} gain={gain} failed={puzzleFailed} books={filled} onPuzzle={openPuzzle}
           onSolution={() => { if (puzzle) { setSolution(puzzle.fen); scorePuzzle(false) } }}
           onRetry={() => { setPuzzle(puzzleStart); setSolution(''); setPuzzleFailed(true); setNote('Try again.') }}
           onGames={() => { setPuzzle(null); setNote(''); setTab('games') }} />
