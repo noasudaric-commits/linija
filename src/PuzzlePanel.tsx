@@ -6,7 +6,7 @@ import { nextPersonal, personalSources, readRetries, seenKey } from './personal'
 import { buildLesson, lessonKey, readLesson, type Lesson } from './lesson'
 import { openingLines, moveText } from './lines.ts'
 import type { Parked } from './library.ts'
-import { repertoireSlip } from './slips.ts'
+import { openingStops, repertoireSlip } from './slips.ts'
 import { epd } from './explorer.ts'
 import { openings as names } from './openings'
 import { Chess } from 'chess.js'
@@ -39,7 +39,7 @@ function readSeen(): string[] {
 
 /** Pozicija do koje repertoar često dolazi, a protivnik je u njoj upravo pogriješio. */
 async function fromBook(book: Parked): Promise<Puzzle | undefined> {
-  const slip = await repertoireSlip(book.repertoire.variations, book.side)
+  const slip = await repertoireSlip(book.repertoire.variations, book.side, book.name)
   if (!slip) return undefined
   const game = new Chess()
   let name = ''
@@ -134,7 +134,8 @@ export default function PuzzlePanel({ mode, wanted, puzzle, start, score, gain, 
       if (!chosen) return
       try {
         // Naizmjence pozicija iz samog repertoara i Lichessov zadatak iz istog otvaranja.
-        const angles = openingLines(chosen.repertoire.variations).map((o) => o.name).filter((n) => n !== 'Other')
+        const own = openingStops(chosen.repertoire.variations, chosen.side, chosen.name).openings
+        const angles = openingLines(chosen.repertoire.variations).map((o) => o.name).filter((n) => own.includes(n))
         const angle = angles.length && local && turn.current % 2 ? angles[Math.floor(Math.random() * Math.min(3, angles.length))] : ''
         turn.current++
         setStatus(angle ? 'Loading a puzzle…' : 'Finding a position from your repertoire…')
@@ -145,7 +146,7 @@ export default function PuzzlePanel({ mode, wanted, puzzle, start, score, gain, 
           if (found) { setStatus(''); return give({ ...found, why: `${angle}: an opening from “${chosen.name}”.` }) }
         }
         const found = await fromBook(chosen)
-        setStatus(found ? '' : 'No suitable position was found. Add longer lines and try again.')
+        setStatus(found ? '' : `No suitable mistake was found in “${chosen.name}”. Add longer lines and try again.`)
         if (found) give(found)
       } catch (error) { setStatus(error instanceof Error ? error.message : 'The puzzle could not be loaded.') }
       return

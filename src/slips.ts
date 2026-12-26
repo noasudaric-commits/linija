@@ -1,6 +1,8 @@
 import { Chess } from 'chess.js'
 import { analyse } from './engine.ts'
+import { epd } from './explorer.ts'
 import { byLoss, expected } from './gamereview.ts'
+import { openings } from './openings.ts'
 import { continuations, type Variations } from './variations.ts'
 
 /** Protivnikov potez izvan repertoara koji treba kazniti. `path` je linija prije njega. */
@@ -52,28 +54,40 @@ export async function punishes(slip: Slip, san: string): Promise<boolean> {
   return expected(slip.cp) - (1 - expected((await analyse(game.fen(), 13)).cp)) <= 0.03
 }
 
-/** Slučajna šetnja kroz repertoar, pa se češće pozicije češće i biraju. Vraća mjesto na kojem je protivnik na potezu. */
-export function wander(root: Variations, side: 'w' | 'b', random = Math.random): string[] | null {
-  let node = root
-  const path: string[] = []
-  const stops: string[][] = []
-  for (;;) {
-    if ((path.length % 2 === 0) !== (side === 'w') && path.length) stops.push([...path])
-    const moves = Object.keys(node)
-    if (!moves.length) break
-    const san = moves[Math.floor(random() * moves.length)]
-    path.push(san)
-    node = node[san]
+const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/**
+ * Mjesta gdje je protivnik na potezu, a otvaranje repertoara već je na ploči; 2...f6 nakon 1.e4 e5 2.Nf3 još nije španjolska.
+ * Repertoar nazvan po otvaranju daje samo to otvaranje, a svaki drugi sva otvaranja svojih linija.
+ */
+export function openingStops(root: Variations, side: 'w' | 'b', title: string): { openings: string[]; stops: string[][] } {
+  const game = new Chess()
+  // „French and Nimzo-Indian” nije jedno otvaranje, pa vrijede sva.
+  const wanted = / and |[&+]/i.test(title) ? '' : plain(title)
+  const named = new Set<string>()
+  const found: { path: string[]; family: string; below: Set<string> }[] = []
+  const walk = (node: Variations, path: string[], name: string): Set<string> => {
+    const family = name.split(':')[0]
+    if (family && wanted.length > 3 && (plain(name).includes(wanted) || wanted.includes(plain(family)))) named.add(family)
+    const below = new Set<string>()
+    for (const [san, next] of Object.entries(node)) {
+      game.move(san)
+      for (const f of walk(next, [...path, san], openings[epd(game.fen())] ?? name)) below.add(f)
+      game.undo()
+    }
+    if (!below.size && family) below.add(family)
+    if (family && path.length > 1 && (path.length % 2 === 0) !== (side === 'w')) found.push({ path, family, below })
+    return below
   }
-  const deep = stops.filter((p) => p.length >= 3)
-  const list = deep.length ? deep : stops
-  return list[Math.floor(random() * list.length)] ?? null
+  const all = walk(root, [], '')
+  const chosen = named.size ? named : all
+  return { openings: [...chosen], stops: found.filter(({ family, below }) => [...below].some((f) => chosen.has(f) && f.startsWith(family))).map((f) => f.path) }
 }
 
-export async function repertoireSlip(root: Variations, side: 'w' | 'b'): Promise<Slip | null> {
-  for (let i = 0; i < 5; i++) {
-    const path = wander(root, side)
-    const slip = path && await findSlip(path, Object.keys(continuations(root, path)))
+export async function repertoireSlip(root: Variations, side: 'w' | 'b', title: string): Promise<Slip | null> {
+  const stops = openingStops(root, side, title).stops.map((path) => ({ path, at: Math.random() })).sort((a, b) => a.at - b.at)
+  for (const { path } of stops.slice(0, 5)) {
+    const slip = await findSlip(path, Object.keys(continuations(root, path)))
     if (slip) return slip
   }
   return null

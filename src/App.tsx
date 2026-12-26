@@ -50,7 +50,7 @@ import Arrows from './Arrows'
 import { cardOf, cardsKey, dailyKey, dueCount, limitKey, limits, parseCards, progress as progressOf, quota, readCards, readDaily, readLimit, record, rescueCopy, type Cards } from './schedule'
 import { botKey, botMove, bots, readBot } from './opponent.ts'
 import { branchesOf, nextIn } from './branches.ts'
-import { findSlip, punishes, type Slip } from './slips.ts'
+import { findSlip, openingStops, punishes, type Slip } from './slips.ts'
 import MoveText from './MoveText.tsx'
 import Progress from './Progress'
 import { judge } from './judge'
@@ -206,6 +206,9 @@ export default function App() {
   if (!puzzle && !placing) for (const san of freeing ? free.path.slice(0, free.at) : tab === 'review' && review ? [...review.report.moves.slice(0, review.ply), ...review.extra ?? []] : tab === 'model' && model ? model.moves.slice(0, model.ply) : coaching ? coach.path : training || playing ? drillPath : homePath ?? shownPreview?.path ?? (editing ? history : [])) game.move(san)
   if (training && slip) game.move(slip.san)
   // U gotovom otvaranju potez koji još nikad nisi vidio prvo se pokaže, a pita se tek u sljedećem krugu.
+  const bookName = books[activeSide][0].name
+  /** Protivnik griješi samo ondje gdje je otvaranje ovog repertoara već na ploči. */
+  const slipStops = useMemo(() => new Set(training ? openingStops(variations, activeSide, bookName).stops.filter((p) => Object.keys(continuations(variations, p)).length).map((p) => p.join(' ')) : []), [training, variations, activeSide, bookName])
   const starter = training ? starterOf(activeSide, books[activeSide][0].name) : undefined
   const lessonNow = starter ? progressOf(variations, [], activeSide, cards, openedAt) : undefined
   const teach = starter && !slip && game.turn() === activeSide && Object.keys(drillNode).length > 0 && !cardOf(cards, activeSide, drillPath, Object.keys(drillNode)) ? Object.keys(drillNode).join(' / ') : ''
@@ -460,7 +463,7 @@ export default function App() {
     let active = true
     const follow = () => { if (active) setDrill({ ...drill, side: activeSide, path: [...drillPath, reply] }) }
     // Najviše jednom po liniji protivnik umjesto spremljenog poteza pogriješi.
-    if (slips && !drill.only && (!lessonNow || lessonNow.learned === lessonNow.total) && !slipped.current && drillPath.length >= 3 && Math.random() < 0.3) {
+    if (slips && !drill.only && (!lessonNow || lessonNow.learned === lessonNow.total) && !slipped.current && slipStops.has(drillPath.join(' ')) && Math.random() < 0.5) {
       findSlip(drillPath, Object.keys(drillNode)).then((found) => {
         if (!active) return
         if (!found) return follow()
@@ -1150,12 +1153,13 @@ export default function App() {
           </div>
           <details className="session">
             <summary>Review options<small>{limit ? `Daily limit ${limit}` : 'No daily limit'}</small></summary>
-            {!drill.only && <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake for me to punish</label>}
+            {!drill.only && <label className="check"><input type="checkbox" checked={slips} onChange={(e) => { setSlips(e.target.checked); try { localStorage.setItem(slipsKey, e.target.checked ? '1' : '0') } catch { /* vrijedi do osvježavanja */ } }} />Opponent sometimes makes a mistake in this opening for me to punish</label>}
             <div className="move-toolbar">
               <label>Daily limit <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>{limits.map((n) => <option key={n} value={n}>{n || 'none'}</option>)}</select></label>
               {allDue > 0 && <button type="button" className="quiet" onClick={() => saveDaily({ ...daily, skipped: !daily.skipped })}>{daily.skipped ? 'Review today after all' : 'Skip today'}</button>}
             </div>
           </details>
+          {slips && !drill.only && !slipStops.size && (!lessonNow || lessonNow.learned === lessonNow.total) && <p className="saved">No opponent mistakes to punish yet: “{bookName}” is too short inside its opening. Add longer lines and they will appear.</p>}
           {allDue > today && <p className="saved">{allDue} waiting in total. The backlog is spread over the next days.</p>}
         </section>
       )}
