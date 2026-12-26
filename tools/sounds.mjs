@@ -59,7 +59,7 @@ const contact = { rise: 0.6, touch: 4, modes: [], pitch: 1.1, gain: 9 } // sam d
 
 // trajanje u ms, glasnoća najglasnijih 50 ms (dB) i udarci
 const sounds = {
-  move: [180, -25.5, [{ seed: 12, pitch: 0.81, bright: -2.5, decay: 0.28, rise: 1 }]],
+  move: [150, -28, [{ seed: 12, pitch: 0.92, bright: -3, decay: 0.38, touch: 3, rise: 1.2 }]],
   capture: [230, -23, [{ seed: 1119, at: 5 }, { seed: 1120, gain: -20 }]],
   castle: [340, -23, [{ seed: 33, pitch: 0.74, bright: -2 }, { seed: 36, at: 125, gain: -1, pitch: 0.82, bright: -2 }]],
   check: [235, -22, [{ seed: 1084 }]],
